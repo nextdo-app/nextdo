@@ -7,9 +7,12 @@
 
 ## The Clarify Decision Table (Proposal §5.2 — complete, no implicit branches)
 
-Every `InboxItem` is resolved by exactly this flow, or by one of the two direct
-outcomes below when clarification would be busywork (issue #106). The UI walks the
-user through the questions one at a time; the resolution is **one DB transaction**
+Every `InboxItem` is resolved to an outcome in this table, or by one of the two
+direct outcomes below (issue #106). The default UI opens a quick NextAction form:
+confirm the action title, choose an estimate, and save once. This submits explicit
+regular-action answers (`actionable`, `myResponsibility`: true; `inProject`,
+`twoMinutes`, `fixedTime`: false) to the same classifier. `帮我逐步澄清` opens the
+questions for other outcomes or uncertain captures. The resolution is **one DB transaction**
 that deletes the `InboxItem` and creates the target row(s). The target row carries
 `sourceInboxId` (= the deleted item's id) for traceability.
 
@@ -89,9 +92,10 @@ Rules:
   (`project.needs-outcome`). An in-project answer without `projectChoice` is
   `clarify.incomplete` — there is no implicit branch. `inProject: false` ignores a
   stray `projectId` and walks 3–5.
-- Capture handoff (v1 UI): each saved capture enters this walk **immediately**
-  (one item at a time; after the walk the UI offers "capture another" / "done").
-  An aborted walk leaves the InboxItem in the inbox for later.
+- Capture handoff: `记录` saves to the inbox; `记录并澄清` opens the quick form.
+  Opening an inbox item or starting a batch pass uses the same entry. Leaving
+  before saving keeps the InboxItem pending. Batch completion offers the next
+  pending item; an individual completion offers "capture another" / "done".
 
 ## Core Entities
 
@@ -103,9 +107,9 @@ camelCase TS fields; the mapping table is the single one in
 
 ### InboxItem
 Raw capture (Proposal §5.1). Required: `title` (free text), `capturedAt`. No contexts,
-no estimates — captures stay friction-free. The v1 capture UI hands each saved item
-straight into the Clarify walk (see "Capture handoff" rule below); an item survives
-in the inbox only when the walk is aborted.
+no estimates — captures stay friction-free. Items remain pending until explicitly
+resolved; capture and clarification are separate actions (see "Capture handoff"
+above).
 
 ### Project
 A multi-step outcome (Proposal §5.3).

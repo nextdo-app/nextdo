@@ -195,6 +195,12 @@ function renderWizard(
   );
 }
 
+function renderGuidedWizard(props: Parameters<typeof renderWizard>[0] = {}) {
+  const view = renderWizard(props);
+  if (props.mode !== 'reclarify') fireEvent.press(screen.getByText('帮我逐步澄清'));
+  return view;
+}
+
 /** q2 → q2b → q3 → q4 → q5 → the action form (both modes re-enter at q2). */
 function walkToActionForm() {
   fireEvent.press(screen.getByText('不属于项目'));
@@ -207,10 +213,89 @@ function walkToActionForm() {
   expect(screen.getByText('记成一个行动')).toBeTruthy();
 }
 
+describe('WizardBody — quick action', () => {
+  it('saves after choosing an estimate, without questions or a second confirmation', async () => {
+    renderWizard();
+    expect(screen.getByLabelText('行动标题').props.value).toBe(INBOX_ITEM.title);
+    expect(screen.queryByText('可以变成下一步行动吗？')).toBeNull();
+    expect(screen.queryByText('GTD 决策摘要')).toBeNull();
+    expect(screen.queryByText('价值（1–5）')).toBeNull();
+    expect(screen.queryByText('行动类型')).toBeNull();
+    fireEvent.press(screen.getByLabelText('10 分钟'));
+    fireEvent.press(screen.getByText('保存行动'));
+    await waitFor(() => expect(mockedApplyClarify).toHaveBeenCalledTimes(1));
+    expect(mockedApplyClarify.mock.calls[0][1]).toMatchObject({
+      inboxId: 'inbox-1',
+      target: { title: INBOX_ITEM.title, estMinutes: 10, value: 3 },
+      answers: { actionable: true, inProject: false, myResponsibility: true, fixedTime: false },
+    });
+    expect(screen.queryByText('确认保存')).toBeNull();
+    expect(screen.getByText('已整理为「下一步行动」')).toBeTruthy();
+  });
+
+  it('shows required-field errors without writing and preserves input on save failure', async () => {
+    mockedApplyClarify.mockRejectedValueOnce(new ValidationNextdoError('clarify.est-minutes', 'bad estimate'));
+    renderWizard();
+    fireEvent.press(screen.getByText('保存行动'));
+    expect(screen.getByText('请选择或填写预估时长（分钟）')).toBeTruthy();
+    expect(mockedApplyClarify).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByLabelText('5 分钟'));
+    fireEvent.changeText(screen.getByLabelText('行动标题'), ' ');
+    fireEvent.press(screen.getByText('保存行动'));
+    expect(screen.getByText('行动标题不能为空')).toBeTruthy();
+    expect(mockedApplyClarify).not.toHaveBeenCalled();
+    fireEvent.changeText(screen.getByLabelText('行动标题'), '打开订票页面');
+    fireEvent.press(screen.getByText('保存行动'));
+    await waitFor(() => expect(mockedApplyClarify).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText('行动必须有预估时长（分钟）')).toBeTruthy());
+    expect(screen.getByLabelText('行动标题').props.value).toBe('打开订票页面');
+    fireEvent.press(screen.getByText('保存行动'));
+    await waitFor(() => expect(mockedApplyClarify).toHaveBeenCalledTimes(2));
+    expect(mockedApplyClarify.mock.calls[1][1].target).toMatchObject({ title: '打开订票页面', estMinutes: 5 });
+  });
+
+  it('shows the capture deadline while details are collapsed and keeps explicit edits', async () => {
+    renderWizard({ prefill: { deadline: '2026-11-30T15:00', startsAtDate: '', startsAtTime: '', estMinutes: null } });
+    expect(screen.getByText('价值 3 · 截止 11月30日 15:00')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('展开更多设置'));
+    fireEvent.press(screen.getByLabelText('4'));
+    fireEvent.press(screen.getByLabelText('清除截止时间'));
+    fireEvent.press(screen.getByLabelText('收起更多设置'));
+    expect(screen.getByText('价值 4 · 无截止时间')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('10 分钟'));
+    fireEvent.press(screen.getByText('保存行动'));
+    await waitFor(() => expect(mockedApplyClarify).toHaveBeenCalledTimes(1));
+    expect(mockedApplyClarify.mock.calls[0][1].target).toMatchObject({ value: 4 });
+    expect(mockedApplyClarify.mock.calls[0][1].target.deadline).toBeUndefined();
+  });
+
+  it('restores the draft after entering and leaving guided clarification', () => {
+    renderWizard();
+    fireEvent.changeText(screen.getByLabelText('行动标题'), '打开订票页面');
+    fireEvent.press(screen.getByLabelText('5 分钟'));
+    fireEvent.press(screen.getByText('帮我逐步澄清'));
+    expect(screen.getByText('可以变成下一步行动吗？')).toBeTruthy();
+    fireEvent.press(screen.getAllByText('← 上一步')[0]!);
+    expect(screen.getByLabelText('行动标题').props.value).toBe('打开订票页面');
+    expect(screen.getByLabelText('5 分钟').props.accessibilityState.selected).toBe(true);
+    expect(mockedApplyClarify).not.toHaveBeenCalled();
+  });
+
+  it('keeps batch continuation after a quick save', async () => {
+    mockInboxList.push({ id: 'inbox-2' });
+    renderWizard({ batch: true });
+    fireEvent.press(screen.getByLabelText('10 分钟'));
+    fireEvent.press(screen.getByText('保存行动'));
+    await waitFor(() => expect(screen.getByText('澄清下一条')).toBeTruthy());
+    fireEvent.press(screen.getByText('澄清下一条'));
+    expect(router.replace).toHaveBeenCalledWith('/clarify/inbox-2?batch=1');
+  });
+});
+
 describe('WizardBody — step walking (clarify)', () => {
   it('walks q1 → q2 → q2b(新建项目) → the project form, previews, then submits applyClarify', async () => {
     mockedApplyClarify.mockResolvedValue({ inboxId: 'inbox-1', outcome: { kind: 'project' }, createdIds: ['p1', 'a1'] });
-    renderWizard();
+    renderGuidedWizard();
     expect(screen.getAllByText('可以变成下一步行动吗？').length).toBeGreaterThan(0);
 
     fireEvent.press(screen.getByText('可以，是行动'));
@@ -267,7 +352,7 @@ describe('WizardBody — step walking (clarify)', () => {
 
   describe('WizardBody — step back navigation & neutral options', () => {
     it('options have neutral styling without primary bias and support stepping back', () => {
-      renderWizard();
+      renderGuidedWizard();
       // At Q1: options have neutral secondary style (border border-border)
       const actionBtn = screen.getByLabelText('可以，是行动');
       const noBtn = screen.getByLabelText('不行');
@@ -297,7 +382,7 @@ describe('WizardBody — step walking (clarify)', () => {
     });
 
     it('form step supports stepping back to the previous question', () => {
-      renderWizard();
+      renderGuidedWizard();
       fireEvent.press(screen.getByText('可以，是行动'));
       fireEvent.press(screen.getByText('属于某个项目'));
       fireEvent.press(screen.getByText('新建项目'));
@@ -318,7 +403,7 @@ describe('WizardBody — step walking (clarify)', () => {
       outcome: { kind: 'next-action', source: 'project-attach' },
       createdIds: ['a3'],
     });
-    renderWizard();
+    renderGuidedWizard();
     fireEvent.press(screen.getByText('可以，是行动'));
     fireEvent.press(screen.getByText('属于某个项目'));
     fireEvent.press(screen.getByText('添加到已有项目'));
@@ -354,7 +439,7 @@ describe('WizardBody — step walking (clarify)', () => {
 
   it('the do-now path (q3 yes → q3b yes) creates an action and routes to 2-minute focus immediately', async () => {
     mockedApplyClarify.mockResolvedValue({ inboxId: 'inbox-1', outcome: { kind: 'do-now-completed' }, createdIds: ['r1'] });
-    renderWizard();
+    renderGuidedWizard();
     fireEvent.press(screen.getByText('可以，是行动'));
     // 不属于项目 goes straight to Q3 — no project step in between.
     fireEvent.press(screen.getByText('不属于项目'));
@@ -380,7 +465,7 @@ describe('WizardBody — step walking (clarify)', () => {
 
   it('a failing transaction surfaces the Chinese mapped error, no done step', async () => {
     mockedApplyClarify.mockRejectedValue(new ValidationNextdoError('action.not-found', 'No live next action with id x'));
-    renderWizard();
+    renderGuidedWizard();
     fireEvent.press(screen.getByText('可以，是行动'));
     // 不属于项目 goes straight to Q3 — no project step in between.
     fireEvent.press(screen.getByText('不属于项目'));
@@ -403,7 +488,7 @@ describe('WizardBody — step walking (clarify)', () => {
 
 describe('WizardBody — reclarify entry', () => {
   it('re-enters at q2 (no q1) and submits reclarifyAction', async () => {
-    renderWizard({ mode: 'reclarify', id: 'act-1', actionKind: 'next', defaultTitle: '写季度总结', currentProjectId: 'proj-1' });
+    renderGuidedWizard({ mode: 'reclarify', id: 'act-1', actionKind: 'next', defaultTitle: '写季度总结', currentProjectId: 'proj-1' });
     expect(screen.queryByText('可以变成下一步行动吗？')).toBeNull();
     expect(screen.getAllByText('这件事属于某个项目吗？').length).toBeGreaterThan(0);
 
@@ -430,26 +515,26 @@ describe('WizardBody — reclarify entry', () => {
 
 describe('WizardBody — progress line + GTD 决策摘要 (design §3.4)', () => {
   it('clarify: 步骤 1/6 at q1, 步骤 2/6 after answering q1', () => {
-    renderWizard();
+    renderGuidedWizard();
     expect(screen.getByText('步骤 1/6')).toBeTruthy();
     fireEvent.press(screen.getByText('可以，是行动'));
     expect(screen.getByText('步骤 2/6')).toBeTruthy();
   });
 
   it('reclarify entry: 步骤 1/5', () => {
-    renderWizard({ mode: 'reclarify', id: 'act-1', actionKind: 'next', currentProjectId: 'proj-1' });
+    renderGuidedWizard({ mode: 'reclarify', id: 'act-1', actionKind: 'next', currentProjectId: 'proj-1' });
     expect(screen.getByText('步骤 1/5')).toBeTruthy();
   });
 
   it('the form step reaches 步骤 6/6 on the full clarify chain', () => {
-    renderWizard();
+    renderGuidedWizard();
     fireEvent.press(screen.getByText('可以，是行动'));
     walkToActionForm();
     expect(screen.getByText('步骤 6/6')).toBeTruthy();
   });
 
   it('decision summary: collapsed by default, expandable on tap to show question chain', () => {
-    renderWizard();
+    renderGuidedWizard();
     expect(screen.getByText('GTD 决策摘要')).toBeTruthy();
     // Default collapsed: chain questions are hidden to avoid clutter.
     expect(screen.queryByText('那它更接近哪一类？')).toBeNull();
@@ -465,7 +550,7 @@ describe('WizardBody — progress line + GTD 决策摘要 (design §3.4)', () =>
   });
 
   it('reclarify decision summary: collapsed by default, expanded q1/q1b rows are not shown', () => {
-    renderWizard({ mode: 'reclarify', id: 'act-1', actionKind: 'next', currentProjectId: 'proj-1' });
+    renderGuidedWizard({ mode: 'reclarify', id: 'act-1', actionKind: 'next', currentProjectId: 'proj-1' });
     expect(screen.getByText('GTD 决策摘要')).toBeTruthy();
     fireEvent.press(screen.getByLabelText('展开GTD决策摘要'));
     expect(screen.queryByText('可以变成下一步行动吗？')).toBeNull();
@@ -476,7 +561,7 @@ describe('WizardBody — progress line + GTD 决策摘要 (design §3.4)', () =>
 
 describe('WizardBody — preview step (design §3.4)', () => {
   it('action form: 保存 → preview (no db write) → 确认保存 → one submit → done', async () => {
-    renderWizard();
+    renderGuidedWizard();
     fireEvent.press(screen.getByText('可以，是行动'));
     walkToActionForm();
     fireEvent.press(screen.getByLabelText('10 分钟'));
@@ -497,7 +582,7 @@ describe('WizardBody — preview step (design §3.4)', () => {
   });
 
   it('上一步修改 restores the form with the fields preserved', async () => {
-    renderWizard();
+    renderGuidedWizard();
     fireEvent.press(screen.getByText('可以，是行动'));
     walkToActionForm();
     fireEvent.press(screen.getByLabelText('10 分钟'));
@@ -522,7 +607,7 @@ describe('WizardBody — preview step (design §3.4)', () => {
 
   it('reference form: 保存 submits directly (no preview)', async () => {
     mockedApplyClarify.mockResolvedValue({ inboxId: 'inbox-1', outcome: { kind: 'reference' }, createdIds: [] });
-    renderWizard();
+    renderGuidedWizard();
     fireEvent.press(screen.getByText('不行'));
     fireEvent.press(screen.getByText('资料（留个参考）'));
     expect(screen.getByPlaceholderText('https://…')).toBeTruthy();
@@ -536,7 +621,7 @@ describe('WizardBody — preview step (design §3.4)', () => {
 
   it('hides the optional 资料 choice when the reference library is disabled', async () => {
     await saveReferenceLibrarySettings({ enabled: false });
-    renderWizard();
+    renderGuidedWizard();
     fireEvent.press(screen.getByText('不行'));
 
     // The other q1b branches stay available; only the library branch is gone.
@@ -546,7 +631,7 @@ describe('WizardBody — preview step (design §3.4)', () => {
   });
 
   it('trash form: 确认删除 submits directly (no preview)', async () => {
-    renderWizard();
+    renderGuidedWizard();
     fireEvent.press(screen.getByText('不行'));
     fireEvent.press(screen.getByText('删除'));
     expect(screen.getByText('删除这条捕获？')).toBeTruthy();
@@ -564,7 +649,7 @@ describe('WizardBody — calendar form (design §15: date/time pickers, no typed
       outcome: { kind: 'calendar-action' },
       createdIds: ['c1'],
     });
-    renderWizard();
+    renderGuidedWizard();
     fireEvent.press(screen.getByText('可以，是行动'));
     fireEvent.press(screen.getByText('不属于项目'));
     fireEvent.press(screen.getByText('否'));
@@ -623,7 +708,7 @@ describe('WizardBody — capture prefill (issue #101)', () => {
   const DEADLINE_ISO = new Date(2026, 9, 17, 15, 0).toISOString();
 
   it('prefills the action form deadline (empty field only)', async () => {
-    renderWizard({ prefill: DEADLINE_PREFILL });
+    renderGuidedWizard({ prefill: DEADLINE_PREFILL });
     fireEvent.press(screen.getByText('可以，是行动'));
     walkToActionForm();
 
@@ -641,7 +726,7 @@ describe('WizardBody — capture prefill (issue #101)', () => {
   });
 
   it('a user-cleared prefill does not come back', async () => {
-    renderWizard({ prefill: DEADLINE_PREFILL });
+    renderGuidedWizard({ prefill: DEADLINE_PREFILL });
     fireEvent.press(screen.getByText('可以，是行动'));
     walkToActionForm();
 
@@ -658,7 +743,7 @@ describe('WizardBody — capture prefill (issue #101)', () => {
   });
 
   it('switching forms does not resurrect a cleared deadline hint (#101 review)', () => {
-    renderWizard({ prefill: DEADLINE_PREFILL });
+    renderGuidedWizard({ prefill: DEADLINE_PREFILL });
     fireEvent.press(screen.getByText('可以，是行动'));
     walkToActionForm();
     fireEvent.press(screen.getByLabelText('清除截止时间'));
@@ -680,7 +765,7 @@ describe('WizardBody — capture prefill (issue #101)', () => {
   });
 
   it('prefills the calendar form start and length', async () => {
-    renderWizard({
+    renderGuidedWizard({
       prefill: {
         deadline: '',
         startsAtDate: '2026-10-17',
@@ -713,7 +798,7 @@ describe('WizardBody — capture prefill (issue #101)', () => {
 describe('ClarifyWizard — title loading', () => {
   it('loads the inbox item title, then shows the wizard', async () => {
     render(<ClarifyWizard mode="clarify" id="inbox-1" />);
-    await waitFor(() => expect(screen.getAllByText('可以变成下一步行动吗？').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByLabelText('行动标题').props.value).toBe(INBOX_ITEM.title));
   });
 
   it('reclarify loads the existing action title into the forms', async () => {
@@ -761,7 +846,7 @@ describe('ClarifyWizard — title loading', () => {
 
 describe('WizardBody — project ownership (q2 → q2b → q2c)', () => {
   function walkToQ2b(mode: 'clarify' | 'reclarify' = 'clarify') {
-    renderWizard({ mode, currentProjectId: mode === 'reclarify' ? 'proj-1' : null });
+    renderGuidedWizard({ mode, currentProjectId: mode === 'reclarify' ? 'proj-1' : null });
     if (mode === 'clarify') fireEvent.press(screen.getByText('可以，是行动'));
     // Re-clarify re-enters at Q2 — there is no Q1.
     fireEvent.press(screen.getByText('属于某个项目'));
@@ -820,7 +905,7 @@ describe('WizardBody — project ownership (q2 → q2b → q2c)', () => {
 describe('WizardBody — done step (explicit exits, no auto-back)', () => {
   async function walkToDone(batch = false) {
     mockedApplyClarify.mockResolvedValue({ inboxId: 'inbox-1', outcome: { kind: 'someday' }, createdIds: ['someday-1'] });
-    renderWizard({ batch });
+    renderGuidedWizard({ batch });
     fireEvent.press(screen.getByText('不行'));
     fireEvent.press(screen.getByText('有空再说'));
     fireEvent.press(screen.getByText('保存'));
@@ -861,7 +946,7 @@ describe('WizardBody — done step (explicit exits, no auto-back)', () => {
 
   it('reclarify do-now routes to focus timer directly', async () => {
     mockedReclarifyAction.mockResolvedValue({ outcome: { kind: 'do-now-completed' }, createdIds: ['act-1'] });
-    renderWizard({ mode: 'reclarify', id: 'act-1', actionKind: 'next', currentProjectId: 'proj-1' });
+    renderGuidedWizard({ mode: 'reclarify', id: 'act-1', actionKind: 'next', currentProjectId: 'proj-1' });
     fireEvent.press(screen.getByText('不属于项目'));
     expect(screen.getAllByText('大约 2 分钟内能完成吗？').length).toBeGreaterThan(0);
     fireEvent.press(screen.getByText('是，2 分钟内'));
@@ -935,7 +1020,7 @@ describe('WizardBody — keyboard navigation (desktop)', () => {
   }
 
   it('opens with NO ring, and the first key press lights the moved-to option', () => {
-    renderWizard();
+    renderGuidedWizard();
     // Issue #44 R4: an option must not look preselected the moment a
     // question appears — both answers carry the same neutral styling.
     expect(ringOn('可以，是行动')).not.toContain('border-accent');
@@ -947,7 +1032,7 @@ describe('WizardBody — keyboard navigation (desktop)', () => {
   });
 
   it('↓ / ↑ move the ring and wrap around the ends', () => {
-    renderWizard();
+    renderGuidedWizard();
     pressKey('可以，是行动', 'ArrowDown');
     expect(ringOn('不行')).toContain('border-accent');
     expect(ringOn('可以，是行动')).not.toContain('border-accent');
@@ -961,7 +1046,7 @@ describe('WizardBody — keyboard navigation (desktop)', () => {
   });
 
   it('Enter presses the LIT option — ↓ then Enter answers 「不行」, not 「可以」', () => {
-    renderWizard();
+    renderGuidedWizard();
     pressKey('可以，是行动', 'ArrowDown');
     pressKey('可以，是行动', 'Enter');
     // 「不行」 branches to q1b; 「可以」 would have gone to q2. Landing on
@@ -970,7 +1055,7 @@ describe('WizardBody — keyboard navigation (desktop)', () => {
   });
 
   it('Enter before any arrow does nothing (no invisible selection)', () => {
-    renderWizard();
+    renderGuidedWizard();
     pressKey('可以，是行动', 'Enter');
     // Still at q1 — Enter can only confirm an option that is lit.
     expect(screen.getAllByText('可以变成下一步行动吗？').length).toBeGreaterThan(0);
@@ -983,7 +1068,7 @@ describe('WizardBody — keyboard navigation (desktop)', () => {
   });
 
   it('a new question starts unlit (the ring does not carry over)', () => {
-    renderWizard();
+    renderGuidedWizard();
     // Park the ring on q1's SECOND answer, then answer with the mouse.
     pressKey('可以，是行动', 'ArrowDown');
     fireEvent.press(screen.getByText('可以，是行动'));
@@ -1001,7 +1086,7 @@ describe('WizardBody — keyboard navigation (desktop)', () => {
       data: [ACTIVE_PROJECT, { ...ACTIVE_PROJECT, id: 'proj-3', title: '读书笔记', value: 3 }],
       error: null,
     });
-    renderWizard();
+    renderGuidedWizard();
     fireEvent.press(screen.getByText('可以，是行动'));
     fireEvent.press(screen.getByText('属于某个项目'));
     fireEvent.press(screen.getByText('添加到已有项目'));
@@ -1018,7 +1103,7 @@ describe('WizardBody — keyboard navigation (desktop)', () => {
   });
 
   it('q2: End + Enter takes the last answer (不属于项目 → the regular chain)', () => {
-    renderWizard();
+    renderGuidedWizard();
     fireEvent.press(screen.getByText('可以，是行动'));
     pressKey('属于某个项目', 'End');
     expect(ringOn('不属于项目')).toContain('border-accent');
@@ -1028,7 +1113,7 @@ describe('WizardBody — keyboard navigation (desktop)', () => {
   });
 
   it('the back control sits outside the keyboard list (no arrow lands on it)', () => {
-    renderWizard();
+    renderGuidedWizard();
     fireEvent.press(screen.getByText('可以，是行动'));
     expect(screen.getAllByText('← 上一步').length).toBeGreaterThan(0);
     // `Choices` renders the back button as a sibling of the navigable
