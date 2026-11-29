@@ -16,6 +16,7 @@ import {
   clarifyReducer,
   composeLocalDateTimeIso,
   createWizardState,
+  createQuickActionState,
   endOfLocalDayIso,
   localDateTimeKey,
   localDateTimeToIso,
@@ -63,6 +64,42 @@ describe('createWizardState', () => {
     const state = createWizardState('reclarify', TITLE);
     expect(state.step).toBe('q2');
     expect(state.defaultTitle).toBe(TITLE);
+  });
+});
+
+describe('quick action entry', () => {
+  it('requires a title and explicit estimate before building a regular action', () => {
+    const state = formState(createQuickActionState(TITLE));
+    expect(state.fields.actionTitle).toBe(TITLE);
+    expect(state.answered).toEqual([]);
+    expect(validateForm('action', state.fields)).toBe('请选择或填写预估时长（分钟）');
+    expect(validateForm('action', fill(state.fields, { actionTitle: ' ', estMinutes: 10 })))
+      .toBe('行动标题不能为空');
+    const fields = fill(state.fields, { estMinutes: 10 });
+    expect(buildFormSubmission('clarify', state.form, fields, state.twoMinute)).toMatchObject({
+      answers: { actionable: true, inProject: false, twoMinutes: false, myResponsibility: true, fixedTime: false },
+      target: { title: TITLE, estMinutes: 10, value: 3 },
+    });
+  });
+
+  it('preserves edits through guided questions and returning to quick entry', () => {
+    const quick = walkTo(createQuickActionState(TITLE),
+      { type: 'field', field: 'actionTitle', value: '打开订票页面' },
+      { type: 'field', field: 'estMinutes', value: 5 },
+      { type: 'field', field: 'deadline', value: '2026-11-30' },
+    );
+    const guided = clarifyReducer(quick, { type: 'start-guided' });
+    expect(guided.step).toBe('q1');
+    expect(guided.depth).toBe(0);
+    expect(clarifyReducer(guided, { type: 'back' })).toEqual(quick);
+    const action = formState(walkTo(guided, { type: 'answer-q1', actionable: true }, ...TO_ACTION_FORM));
+    expect(action.fields).toMatchObject({ actionTitle: '打开订票页面', estMinutes: 5, deadline: '2026-11-30' });
+    const cleared = walkTo(action,
+      { type: 'field', field: 'deadline', value: '' },
+      { type: 'back' },
+      { type: 'answer-q5', fixedTime: false },
+    );
+    expect(formState(cleared).fields.deadline).toBe('');
   });
 });
 

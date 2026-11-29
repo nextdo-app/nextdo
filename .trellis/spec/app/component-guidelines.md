@@ -113,7 +113,23 @@
 - Tests: `projects-screen.test.tsx` covers focus routing, refresh and mutation
   failures; `completed-screen.test.tsx` covers search and filtered restores.
 
-## Clarify wizard (question steps)
+## Clarify entry and guided questions
+
+- Inbox clarification opens a quick NextAction form. The capture title is
+  prefilled; the user explicitly chooses an estimate and presses `保存行动`.
+  This commits once, without question screens or a separate preview.
+- The quick form shows title and estimate. Value defaults to 3; value and
+  deadline controls live under `更多设置`. Its collapsed summary always shows
+  the current value and deadline, including a capture's parsed date hint.
+  No estimate is assumed and opening the form does not create an action.
+- `帮我逐步澄清` opens q1 for other destinations or uncertain captures.
+  Returning to the quick form preserves its draft. Shared action fields
+  carry into guided forms; clearing a date hint must not restore it on
+  later navigation. Guided forms retain their preview and confirmation.
+- Quick entry hides the question progress and GTD decision summary.
+  Re-clarify still starts at q2. Batch continuation works after either
+  quick or guided saves. Validation and transaction failures leave the
+  form editable, with the user's input and an inline error.
 
 - **Answers carry equal visual weight.** Every answer to one question renders through
   the same component with the same variant (`Choices` → `Button size="lg"
