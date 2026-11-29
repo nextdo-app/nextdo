@@ -160,9 +160,11 @@ interface WizardBase {
   history: WizardSnapshot[];
 }
 
-export type WizardSnapshot = Omit<WizardState, 'history'>;
+export type WizardSnapshot = Omit<WizardBase, 'history'> & WizardStep;
 
-export type WizardState = WizardBase &
+export type WizardState = WizardBase & WizardStep;
+
+type WizardStep =
   (
     | { step: 'q1' }
     | { step: 'q1b' }
@@ -207,6 +209,7 @@ export type WizardState = WizardBase &
   );
 
 export type WizardAction =
+  | { type: 'start-guided' }
   | { type: 'answer-q1'; actionable: boolean }
   | { type: 'answer-q1b'; kind: 'reference' | 'someday' | 'trash' }
   /** Q2: 这件事属于某个项目吗？ — false → Q3 (the regular chain). */
@@ -310,8 +313,7 @@ function toSnapshot(state: WizardState): WizardSnapshot {
   return snapshot;
 }
 
-/** Entry state: clarify starts at Q1, re-clarify re-enters at Q2.
- *  Entry state: clarify starts at Q1, re-clarify re-enters at Q2. */
+/** Guided entry: clarify starts at Q1, re-clarify re-enters at Q2. */
 export function createWizardState(mode: WizardMode, defaultTitle: string): WizardState {
   const base: WizardBase = {
     mode,
@@ -323,6 +325,11 @@ export function createWizardState(mode: WizardMode, defaultTitle: string): Wizar
   return mode === 'clarify' ? { ...base, step: 'q1' } : { ...base, step: 'q2' };
 }
 
+/** Inbox clarification opens a directly editable next action. */
+export function createQuickActionState(defaultTitle: string): WizardState {
+  return toForm(createWizardState('clarify', defaultTitle), 'action', false, null);
+}
+
 function toForm(
   state: WizardBase,
   form: FormKind,
@@ -330,7 +337,10 @@ function toForm(
   estDefault: number | null,
   attach?: { projectId: string; projectValue: Value; projectTitle: string },
 ): WizardState {
-  const fields = emptyFields(state.defaultTitle);
+  // The first snapshot holds the quick-entry draft when the user opts
+  // into guided clarification. Carry those edits into the chosen form.
+  const draft = state.mode === 'clarify' ? state.history[0] : undefined;
+  const fields = draft?.step === 'form' ? { ...draft.fields } : emptyFields(state.defaultTitle);
   if (estDefault !== null) fields.estMinutes = estDefault;
   // Q2b attach: the value defaults to the project's value (still editable).
   if (attach !== undefined) fields.value = attach.projectValue;
@@ -482,10 +492,25 @@ export function clarifyReducer(state: WizardState, action: WizardAction): Wizard
       return state;
     case 'form':
       switch (action.type) {
+        case 'start-guided':
+          if (state.mode !== 'clarify' || state.answered.length > 0) return state;
+          return {
+            ...createWizardState('clarify', state.defaultTitle),
+            history: [toSnapshot(state)],
+          };
         case 'field': {
           const fields = { ...state.fields };
           (fields as Record<keyof FormFields, string | number | null>)[action.field] = action.value;
-          return { ...state, fields, error: null };
+          const draft = state.history[0];
+          const history =
+            draft?.step === 'form' && draft.answered.length === 0 &&
+            ['actionTitle', 'estMinutes', 'value', 'deadline'].includes(action.field)
+              ? [
+                  { ...draft, fields: { ...draft.fields, [action.field]: action.value } },
+                  ...state.history.slice(1),
+                ]
+              : state.history;
+          return { ...state, fields, history, error: null };
         }
         case 'preview':
           // The preview is the form's confirmation phase (design §3.1):
@@ -653,6 +678,7 @@ export function validateForm(form: FormKind, fields: FormFields): string | null 
       }
       return validEstMinutes(fields.estMinutes) ? null : '请选择或填写预估时长（分钟）';
     case 'action':
+      if (fields.actionTitle.trim() === '') return '行动标题不能为空';
       // Issue #62: a waiting/delegated action only needs who/what it waits on.
       if (fields.actionType !== 'next') {
         return fields.waitingOn.trim() === '' ? '请填写在等谁 / 什么' : null;

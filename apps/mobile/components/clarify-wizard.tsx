@@ -69,6 +69,7 @@ import {
   clarifyReducer,
   composeLocalDateTimeIso,
   createWizardState,
+  createQuickActionState,
   localDateTimeToIso,
   outcomeLabel,
   validateForm,
@@ -361,10 +362,11 @@ export function WizardBody({
   const activeProjects = allProjects.filter((project) => project.status === 'active');
 
   const [state, dispatch] = useReducer(clarifyReducer, undefined, () =>
-    createWizardState(mode, defaultTitle),
+    mode === 'clarify' ? createQuickActionState(defaultTitle) : createWizardState(mode, defaultTitle),
   );
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const isQuickAction = state.step === 'form' && mode === 'clarify' && state.answered.length === 0;
 
   // Issue #101: apply the capture hint ONCE per field, only to empty
   // fields. Tracking the fields (not the form instance) means navigating
@@ -458,12 +460,10 @@ export function WizardBody({
       dispatch({ type: 'form-error', error: problem });
       return;
     }
-    // D5: PREVIEW_FORMS confirm through the preview step (the submission is
-    // built once and stored in state — NO db write yet); the remaining
-    // forms (reference / someday / trash) submit directly, behavior
-    // unchanged.
+    // Guided forms confirm through a preview. The quick action's explicit
+    // save commits directly from the editable form.
     const submission = buildFormSubmission(mode, form, fields, twoMinute, projectId);
-    if (PREVIEW_FORMS.includes(form)) {
+    if (!isQuickAction && PREVIEW_FORMS.includes(form)) {
       dispatch({ type: 'preview', submission });
       return;
     }
@@ -562,15 +562,17 @@ export function WizardBody({
           </Card>
 
           {/* 3. progress line */}
-          <Card className="gap-2 p-3.5">
-            <View className="flex-row items-center justify-between">
-              <Text className="font-sans text-xs font-semibold text-accent dark:text-accent-dark">
-                {isPreview ? '决策摘要预览' : `步骤 ${stepNumber}/${progressMax}`}
-              </Text>
-              <Text className="font-sans text-xs text-muted dark:text-muted-dark">{progressPct}%</Text>
-            </View>
-            <ProgressBar value={progressPct / 100} />
-          </Card>
+          {!isQuickAction ? (
+            <Card className="gap-2 p-3.5">
+              <View className="flex-row items-center justify-between">
+                <Text className="font-sans text-xs font-semibold text-accent dark:text-accent-dark">
+                  {isPreview ? '决策摘要预览' : `步骤 ${stepNumber}/${progressMax}`}
+                </Text>
+                <Text className="font-sans text-xs text-muted dark:text-muted-dark">{progressPct}%</Text>
+              </View>
+              <ProgressBar value={progressPct / 100} />
+            </Card>
+          ) : null}
 
           {/* 4/6/7. the current question / form / preview card */}
           <Card>
@@ -626,6 +628,10 @@ export function WizardBody({
                 canGoBack={canGoBack}
                 onBack={handleBack}
                 onSubmit={() => handleFormSubmit(state.form, state.fields, state.twoMinute, state.projectId)}
+                onGuided={isQuickAction ? () => {
+                  setSubmitError(null);
+                  dispatch({ type: 'start-guided' });
+                } : undefined}
                 disabled={submitting}
               />
             )}
@@ -647,7 +653,7 @@ export function WizardBody({
           </Card>
 
           {/* 5. "GTD 决策摘要" — persistent, below the question card */}
-          <DecisionSummaryCard mode={state.mode} answered={state.answered} />
+          {!isQuickAction ? <DecisionSummaryCard mode={state.mode} answered={state.answered} /> : null}
         </View>
       )}
       </View>
@@ -1040,6 +1046,7 @@ interface FormCardProps {
   canGoBack: boolean;
   onBack: () => void;
   onSubmit: () => void;
+  onGuided?: (() => void) | undefined;
   disabled: boolean;
 }
 
@@ -1050,9 +1057,12 @@ function FormCard({
   canGoBack,
   onBack,
   onSubmit,
+  onGuided,
   disabled,
 }: FormCardProps) {
   const { form, fields } = state;
+  const quick = onGuided !== undefined;
+  const [detailsExpanded, setDetailsExpanded] = useState(false);
 
   const body = (() => {
     switch (form) {
@@ -1259,47 +1269,71 @@ function FormCard({
             ) : null}
             <Question
               title={
-                fields.actionType === 'next'
-                  ? state.twoMinute
-                    ? '记成一个行动（约 2 分钟）'
-                    : '记成一个行动'
-                  : fields.actionType === 'delegated'
-                    ? '委派给别人'
-                    : '等待外部结果'
+                quick
+                  ? '下一步做什么？'
+                  : fields.actionType === 'next'
+                    ? state.twoMinute
+                      ? '记成一个行动（约 2 分钟）'
+                      : '记成一个行动'
+                    : fields.actionType === 'delegated'
+                      ? '委派给别人'
+                      : '等待外部结果'
               }
               sub={
-                fields.actionType === 'next'
-                  ? '进入 Now 执行池，可以被推荐。'
-                  : '记为等待事项，不进执行池。'
+                quick
+                  ? '能直接动手的小事，选个时长就能保存。'
+                  : fields.actionType === 'next'
+                    ? '进入 Now 执行池，可以被推荐。'
+                    : '记为等待事项，不进执行池。'
               }
             />
-            <Field label="行动类型">
-              <ActionTypePicker value={fields.actionType} onSelect={(v) => onField('actionType', v)} />
-            </Field>
+            {!quick ? (
+              <Field label="行动类型">
+                <ActionTypePicker value={fields.actionType} onSelect={(v) => onField('actionType', v)} />
+              </Field>
+            ) : null}
             <Field label="行动标题">
-              <TextInput className={INPUT_CLASS} value={fields.actionTitle} onChangeText={(v) => onField('actionTitle', v)} />
+              <TextInput className={INPUT_CLASS} accessibilityLabel="行动标题" value={fields.actionTitle} onChangeText={(v) => onField('actionTitle', v)} />
             </Field>
             {fields.actionType === 'next' ? (
               <>
                 <Field label="预估时长（分钟）">
                   <EstPicker value={fields.estMinutes} onSelect={(v) => onField('estMinutes', v)} />
                 </Field>
-                {!state.twoMinute ? (
+                {quick ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={detailsExpanded ? '收起更多设置' : '展开更多设置'}
+                    accessibilityState={{ expanded: detailsExpanded }}
+                    onPress={() => setDetailsExpanded((expanded) => !expanded)}
+                    className="min-h-[44px] justify-center gap-1"
+                  >
+                    <Text className="font-sans text-sm font-semibold text-accent dark:text-accent-dark">
+                      {detailsExpanded ? '收起更多设置' : '更多设置'}
+                    </Text>
+                    <Text className="font-sans text-xs text-muted dark:text-muted-dark">
+                      价值 {fields.value} · {fields.deadline === '' ? '无截止时间' : `截止 ${formatDateTimeValue(fields.deadline)}`}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {(!quick || detailsExpanded) && !state.twoMinute ? (
                   <Field label="价值（1–5）">
                     <ValuePicker value={fields.value} onSelect={(v) => onField('value', v)} />
                   </Field>
                 ) : null}
-                <Field label="截止时间" optional>
-                  <DateTimeField
-                    value={fields.deadline}
-                    mode="datetime"
-                    label="截止时间"
-                    placeholder="选择日期与时刻"
-                    now={now}
-                    onClear={() => onField('deadline', '')}
-                    onChange={(v) => onField('deadline', v)}
-                  />
-                </Field>
+                {!quick || detailsExpanded ? (
+                  <Field label="截止时间" optional>
+                    <DateTimeField
+                      value={fields.deadline}
+                      mode="datetime"
+                      label="截止时间"
+                      placeholder="选择日期与时刻"
+                      now={now}
+                      onClear={() => onField('deadline', '')}
+                      onChange={(v) => onField('deadline', v)}
+                    />
+                  </Field>
+                ) : null}
               </>
             ) : (
               <>
@@ -1346,12 +1380,20 @@ function FormCard({
         ) : null}
         <View className="flex-1">
           <Button
-            label={form === 'trash' ? '确认删除' : '保存'}
+            label={quick ? '保存行动' : form === 'trash' ? '确认删除' : '保存'}
             onPress={onSubmit}
             disabled={disabled}
           />
         </View>
       </View>
+      {onGuided !== undefined ? (
+        <View className="gap-1 border-t border-border pt-3 dark:border-border-dark">
+          <Text className="font-sans text-xs text-muted dark:text-muted-dark">
+            属于项目、等待他人、固定时间执行，或还没想清楚？
+          </Text>
+          <Button label="帮我逐步澄清" variant="secondary" onPress={onGuided} disabled={disabled} />
+        </View>
+      ) : null}
     </View>
   );
 }

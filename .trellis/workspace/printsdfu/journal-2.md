@@ -767,3 +767,30 @@ Topics: [.trellis/research/android-datetime-picker-crash.md](../../research/andr
 | Hash | Message |
 |------|---------|
 | `97ef7f9` | fix(datetime): no re-render while a wheel is being dragged (#109) |
+## Session 98: 简化普通行动澄清入口
+<!-- trellis-session: v=3 fp=3677e78c6ef3cd49 -->
+
+**Date**: 2026-11-29
+**Task**: 简化普通行动澄清入口
+**Branch**: `feat/quick-clarify`
+
+### Summary
+
+普通事项默认打开行动表单，选择时长后一次保存；价值与截止时间折叠，复杂事项保留逐步澄清。
+Topics: [.trellis/spec/app/component-guidelines.md](../../spec/app/component-guidelines.md)
+
+### Main Changes
+
+- 快速保存、切换向导保留草稿、必填错误提示；同步 README 与领域规范。
+
+### Git Commits
+
+(No associated commits)
+
+### Testing
+
+- pnpm verify:web 通过，1978 项测试通过；Chrome 实测桌面与手机宽度、一次保存、刷新持久化、必填错误、项目创建和批量澄清。
+
+### Next Steps
+
+- 用户确认快速澄清方案，并授权创建 PR 后发布新版本。目标版本为 v0.2.6。浏览器证据位于 /private/tmp/nextdo-quick-clarify-evidence。
