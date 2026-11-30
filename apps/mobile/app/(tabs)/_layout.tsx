@@ -16,6 +16,24 @@ import { useAppTheme } from '@/lib/theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors } from '@nextdo/ui';
 
+/**
+ * Ionicons glyphs do not share one ink box at the same font size: `folder`
+ * spans ~19.7 × 15.8px at 21pt while `settings` is ~18.7 × 18.9px, so the
+ * five tabs read as different icon sizes. These sizes are calibrated from
+ * the font's measured ink boxes (uniform ≈17.5px geometric mean), not from
+ * the nominal size — the nominal value would keep the mismatch.
+ */
+const TAB_ICON_SIZE = {
+  inbox: 21.6,
+  now: 21.4,
+  projects: 20.9,
+  review: 21.4,
+  settings: 19.6,
+} as const;
+
+/** Minimum label slot width for every tab, in both label layouts. */
+const TAB_LABEL_WIDTH = 44;
+
 export default function TabsLayout() {
   const { isDark } = useAppTheme();
   const insets = useAppInsets();
@@ -55,6 +73,13 @@ export default function TabsLayout() {
           fontFamily: 'PlusJakartaSans_600SemiBold',
           fontSize: 11,
           lineHeight: 14,
+          // 「收件箱」 has three glyphs, the other labels two. Without a fixed
+          // slot the icon+label box is 11px wider for Inbox, and on the wide
+          // (beside-icon) bar the five tabs look unequal. A minimum width makes
+          // every label slot 44px at the default size, while a large system
+          // font can still grow the label instead of clipping it.
+          minWidth: TAB_LABEL_WIDTH,
+          textAlign: 'center',
         },
       }}
     >
@@ -63,7 +88,11 @@ export default function TabsLayout() {
         options={{
           title: '收件箱',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'file-tray' : 'file-tray-outline'} size={21} color={color} />
+            <Ionicons
+              name={focused ? 'file-tray' : 'file-tray-outline'}
+              size={TAB_ICON_SIZE.inbox}
+              color={color}
+            />
           ),
         }}
       />
@@ -72,7 +101,11 @@ export default function TabsLayout() {
         options={{
           title: '现在',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'compass' : 'compass-outline'} size={21} color={color} />
+            <Ionicons
+              name={focused ? 'compass' : 'compass-outline'}
+              size={TAB_ICON_SIZE.now}
+              color={color}
+            />
           ),
         }}
       />
@@ -81,7 +114,11 @@ export default function TabsLayout() {
         options={{
           title: '项目',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'folder' : 'folder-outline'} size={21} color={color} />
+            <Ionicons
+              name={focused ? 'folder' : 'folder-outline'}
+              size={TAB_ICON_SIZE.projects}
+              color={color}
+            />
           ),
         }}
       />
@@ -90,7 +127,11 @@ export default function TabsLayout() {
         options={{
           title: '回顾',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'checkmark-circle' : 'checkmark-circle-outline'} size={21} color={color} />
+            <Ionicons
+              name={focused ? 'checkmark-circle' : 'checkmark-circle-outline'}
+              size={TAB_ICON_SIZE.review}
+              color={color}
+            />
           ),
         }}
       />
@@ -99,7 +140,11 @@ export default function TabsLayout() {
         options={{
           title: '设置',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'settings' : 'settings-outline'} size={21} color={color} />
+            <Ionicons
+              name={focused ? 'settings' : 'settings-outline'}
+              size={TAB_ICON_SIZE.settings}
+              color={color}
+            />
           ),
         }}
       />
