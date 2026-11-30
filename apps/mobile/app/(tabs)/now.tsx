@@ -2,23 +2,22 @@
  * The Now tab (design stitch_scene_design/_1 & _2 rework):
  *
  *   TopHeader (Now + subhead + quick capture button) →
- *   FilterContextCard (5-col Available Time pills; the 场景/context pills
- *     were retired in issue #46) →
- *   re-clarify banner →
- *   Recommendation Hero Card (kind / est / 项目·截止 / Why this? top-3 /
- *     complete + overflow icons / 开始 / 换一个 / 稍后) →
- *   STATS ROW (可执行 n/总 · 预计耗时 Σ est · 认知负荷 三档) →
- *   CompletedActionsEntry (已完成行动) →
- *   alternative list (every eligible action except the current one) →
- *   EmptyExecutionPool (delicate clock illustration + capture button) →
- *   TodayHabitSection (progress + cycle summary + catch-up chips).
+ *   main column: FilterContextCard (5-col Available Time pills; the
+ *     场景/context pills were retired in issue #46) →
+ *     re-clarify banner → Recommendation Hero Card (kind / est / 项目·截止 /
+ *     compact Why-this line / complete + overflow icons / 开始 / 换一个 /
+ *     稍后) → STATS ROW (mobile/tablet) → SecondaryEntries (已完成行动 +
+ *     资料库 in ONE card) → alternative list → EmptyExecutionPool →
+ *     TodayHabitSection (mobile/tablet) →
+ *   wide-screen right rail (≥1280px): pool stats, SecondaryEntries,
+ *     TodayHabitSection. The rail is 224px and collapsible; collapsing moves
+ *     its content back into the main column.
  *
  * Presentational only: data arrives from `useNow` (+ habit-days hooks);
  * every mutation goes through a mutation hook.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button, Card, MarkdownNote, ProgressBar, Tag, colors, cn } from '@nextdo/ui';
@@ -56,6 +55,9 @@ import { CalendarEditModal } from '@/components/calendar-edit-modal';
 import { ActionMenuModal } from '@/components/action-menu-modal';
 import { HabitWindowConfirmModal } from '@/components/habit-window-confirm-modal';
 import { useAppTheme } from '@/lib/theme';
+import { useIsDesktop, useIsWideDesktop } from '@/lib/use-is-desktop';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
+import { ScreenHeader } from '@/components/screen-header';
 
 function candidateToNextAction(candidate: NextCandidate, now: Date): NextAction {
   return {
@@ -144,33 +146,61 @@ const FIELD_HIT_SLOP = { top: 6, bottom: 6 } as const;
 
 /**
  * Top header matching stitch_scene_design/_1:
- * Title "现在", subtitle, and the quick capture button.
+ * Title "现在", subtitle, and the quick capture button. On a wide window the
+ * rail toggle sits beside the capture button, so a collapsed rail can always
+ * be reopened.
  */
-function TopHeader() {
+function TopHeader({
+  showRailToggle = false,
+  railCollapsed = false,
+  onToggleRail,
+}: {
+  showRailToggle?: boolean;
+  railCollapsed?: boolean;
+  onToggleRail?: () => void;
+}) {
   const { isDark } = useAppTheme();
+  const muted = isDark ? colors.mutedDark : colors.muted;
   return (
-    <View className="mb-3.5 flex-row items-center justify-between">
-      <View>
-        <Text className="font-display text-2xl font-bold tracking-tight text-ink dark:text-ink-dark">
-          现在
-        </Text>
-        <Text className="mt-0.5 font-sans text-xs font-medium tracking-wide text-muted dark:text-muted-dark">
-          按可用时间推荐下一步行动
-        </Text>
-      </View>
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="快速记录"
-        hitSlop={CHIP_HIT_SLOP}
-        onPress={() => router.push('/inbox')}
-        className="h-8 w-8 items-center justify-center rounded-full border border-border/80 bg-surface shadow-2xs active:scale-95 dark:border-border-dark dark:bg-surface-dark"
-      >
-        <Ionicons name="add" size={16} color={isDark ? colors.mutedDark : colors.muted} />
-      </Pressable>
-    </View>
+    <ScreenHeader
+      title="现在"
+      subtitle="按可用时间推荐下一步行动"
+      right={
+        <>
+          {showRailToggle && onToggleRail !== undefined ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={railCollapsed ? '展开概览栏' : '收起概览栏'}
+              accessibilityState={{ expanded: !railCollapsed }}
+              hitSlop={CHIP_HIT_SLOP}
+              onPress={onToggleRail}
+              className={HEADER_ICON_BUTTON}
+            >
+              <Ionicons
+                name={railCollapsed ? 'chevron-back' : 'chevron-forward'}
+                size={16}
+                color={muted}
+              />
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="快速记录"
+            hitSlop={CHIP_HIT_SLOP}
+            onPress={() => router.push('/inbox')}
+            className={HEADER_ICON_BUTTON}
+          >
+            <Ionicons name="add" size={18} color={muted} />
+          </Pressable>
+        </>
+      }
+    />
   );
 }
+
+/** 36px round paper button used in the screen header's right slot. */
+const HEADER_ICON_BUTTON =
+  'h-9 w-9 items-center justify-center rounded-full border border-border bg-surface shadow-2xs transition-colors hover:bg-subtle active:bg-subtle dark:border-border-dark dark:bg-surface-dark dark:hover:bg-surface-container-dark';
 
 
 
@@ -194,21 +224,18 @@ const MinutesOption = memo(function MinutesOption({
       hitSlop={CHIP_HIT_SLOP}
       onPress={onPress}
       className={cn(
-        'h-8 flex-1 flex-row items-center justify-center rounded-xl px-1 active:scale-95',
+        'h-8 flex-1 flex-row items-center justify-center rounded-lg px-1 transition-colors',
         selected
-          ? 'border border-accent bg-accent shadow-xs dark:border-accent-dark dark:bg-accent-dark'
-          : 'border border-border/80 bg-surface active:bg-surface-container dark:border-border-dark dark:bg-surface-dark dark:active:bg-surface-container-dark',
+          ? 'bg-surface shadow-xs dark:bg-surface-container-dark'
+          : 'hover:bg-surface/60 active:bg-surface/80 dark:hover:bg-surface-dark/70 dark:active:bg-surface-dark',
       )}
     >
-      {selected ? (
-        <View className="mr-1 h-1.5 w-1.5 rounded-full bg-on-accent dark:bg-on-accent-dark" />
-      ) : null}
       <Text
         className={cn(
-          'font-sans text-xs',
+          'font-sans text-[13px]',
           selected
-            ? 'font-semibold text-on-accent dark:text-on-accent-dark'
-            : 'font-medium text-ink dark:text-ink-dark',
+            ? 'font-semibold text-accent dark:text-accent-dark'
+            : 'font-medium text-muted dark:text-muted-dark',
         )}
       >
         {label}
@@ -239,13 +266,13 @@ function CustomMinutesInput({
   if (isEditing) {
     return (
       <TextInput
-        className="h-8 flex-1 rounded-xl border-2 border-accent bg-accent/5 px-1 text-center font-sans text-xs font-semibold text-accent dark:border-accent-dark dark:bg-accent-dark/10 dark:text-accent-dark"
+        className="h-8 min-w-0 flex-1 rounded-lg border border-accent bg-surface px-1 text-center font-sans font-semibold text-accent dark:border-accent-dark dark:bg-surface-dark dark:text-accent-dark"
         style={{
           paddingTop: 0,
           paddingBottom: 0,
           paddingVertical: 0,
           textAlignVertical: 'center',
-          fontSize: 12,
+          fontSize: 13,
         }}
         hitSlop={FIELD_HIT_SLOP}
         autoFocus
@@ -267,19 +294,19 @@ function CustomMinutesInput({
       hitSlop={CHIP_HIT_SLOP}
       onPress={() => setIsEditing(true)}
       className={cn(
-        'h-8 flex-1 items-center justify-center rounded-xl px-1 active:scale-95',
+        'h-8 flex-1 items-center justify-center rounded-lg px-1 transition-colors',
         isCustomActive
-          ? 'border border-accent bg-accent shadow-xs dark:border-accent-dark dark:bg-accent-dark'
-          : 'border border-dashed border-border/80 bg-surface active:bg-surface-container dark:border-border-dark dark:bg-surface-dark',
+          ? 'bg-surface shadow-xs dark:bg-surface-container-dark'
+          : 'hover:bg-surface/60 active:bg-surface/80 dark:hover:bg-surface-dark/70 dark:active:bg-surface-dark',
       )}
     >
       <Text
         numberOfLines={1}
         className={cn(
-          'font-sans text-xs',
+          'font-sans text-[13px]',
           isCustomActive
-            ? 'font-semibold text-on-accent dark:text-on-accent-dark'
-            : 'font-medium text-muted dark:text-muted-dark',
+            ? 'font-semibold text-accent dark:text-accent-dark'
+            : 'font-medium text-faint dark:text-faint-dark',
         )}
       >
         {isCustomActive ? `${value}m` : '自定义'}
@@ -301,21 +328,24 @@ function FilterContextCard({
   update: (patch: Partial<EngineContextSettings>) => Promise<void>;
 }) {
   const availableMinutes = settings?.availableMinutes ?? 60;
+  const { isDark } = useAppTheme();
 
   return (
-    <Card variant="outlined" className="gap-3.5 p-4 rounded-2xl border-border/70 bg-surface dark:border-border-dark/70 dark:bg-surface-dark shadow-2xs">
-      {/* The available-time row (the only engine input left) */}
-      <View className="gap-2">
-        <View className="flex-row items-center">
-          <View className="h-1.5 w-1.5 rounded-full bg-accent/70 dark:bg-accent-dark/70" />
-          <Text className="ml-1.5 font-sans text-xs font-semibold tracking-wider text-muted dark:text-muted-dark">
+    <View>
+      {/* The available-time row (the only engine input left): a label and a
+          segmented control — the selected segment is a raised paper pill, so
+          the terracotta fill stays reserved for the hero's 开始. */}
+      <View className="gap-2 md:flex-row md:items-center md:gap-4">
+        <View className="flex-row items-center gap-1.5 px-0.5">
+          <Ionicons name="time-outline" size={14} color={isDark ? colors.mutedDark : colors.muted} />
+          <Text className="font-sans text-xs font-semibold text-muted dark:text-muted-dark">
             可用时间{' '}
-            <Text className="font-normal text-muted/70 dark:text-muted-dark/70">(分钟)</Text>
+            <Text className="font-normal text-faint dark:text-faint-dark">(分钟)</Text>
           </Text>
         </View>
 
-        {/* 5-column time capsule buttons */}
-        <View className="flex-row items-center gap-2 pt-0.5">
+        {/* 5-segment time control */}
+        <View className="flex-row items-center gap-1 rounded-xl border border-border/60 bg-subtle p-1 dark:border-border-dark/60 dark:bg-subtle-dark md:max-w-md md:flex-1">
           {TIME_CHIPS.map((minutes) => (
             <MinutesOption
               key={minutes}
@@ -330,20 +360,90 @@ function FilterContextCard({
           />
         </View>
       </View>
+    </View>
+  );
+}
 
+/** Compact one-line pool summary for the single-column layout. */
+function StatsLine({
+  eligibleCount,
+  totalCount,
+  totalEst,
+}: {
+  eligibleCount: number;
+  totalCount: number;
+  totalEst: number;
+}) {
+  return (
+    <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1 px-1">
+      <View className="flex-row items-baseline gap-1">
+        <Text className="font-sans text-xs text-muted dark:text-muted-dark">可执行</Text>
+        <Text className="font-sans text-xs font-semibold text-ink dark:text-ink-dark">
+          {eligibleCount}/{totalCount} 项
+        </Text>
+      </View>
+      <View className="h-3 w-px bg-border/50 dark:bg-border-dark/50" />
+      <View className="flex-row items-baseline gap-1">
+        <Text className="font-sans text-xs text-muted dark:text-muted-dark">预计耗时</Text>
+        <Text className="font-sans text-xs font-semibold text-ink dark:text-ink-dark">
+          {totalEst} 分钟
+        </Text>
+      </View>
+      <View className="h-3 w-px bg-border/50 dark:bg-border-dark/50" />
+      <View className="flex-row items-baseline gap-1">
+        <Text className="font-sans text-xs text-muted dark:text-muted-dark">认知负荷</Text>
+        <Text className="font-sans text-xs font-semibold text-ink dark:text-ink-dark">
+          {cognitiveLoadLabel(totalEst)}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** Desktop right-rail pool summary. Rendered only on wide windows. */
+function DesktopStatsCard({
+  eligibleCount,
+  totalCount,
+  totalEst,
+}: {
+  eligibleCount: number;
+  totalCount: number;
+  totalEst: number;
+}) {
+  const { isDark } = useAppTheme();
+  return (
+    <Card variant="outlined" className="gap-3 p-4">
+      <View className="flex-row items-center gap-2">
+        <Ionicons
+          name="pulse-outline"
+          size={14}
+          color={isDark ? colors.accentDark : colors.accent}
+        />
+        <Text className="font-sans text-xs font-semibold text-muted dark:text-muted-dark">
+          执行池概览
+        </Text>
+      </View>
+      <View className="gap-2.5">
+        <DesktopStatRow label="可执行" value={`${eligibleCount}/${totalCount} 项`} />
+        <View className="h-px bg-border/60 dark:bg-border-dark/60" />
+        <DesktopStatRow label="预计耗时" value={`${totalEst} 分钟`} />
+        <View className="h-px bg-border/60 dark:bg-border-dark/60" />
+        <DesktopStatRow label="认知负荷" value={cognitiveLoadLabel(totalEst)} />
+      </View>
     </Card>
   );
 }
 
-/** One stats cell of the stats row. */
-const StatsCell = memo(function StatsCell({ label, value }: { label: string; value: string }) {
+function DesktopStatRow({ label, value }: { label: string; value: string }) {
   return (
-    <View className="flex-1 items-center gap-0.5 px-1 py-1.5">
-      <Text className="font-sans text-[11px] font-medium text-muted dark:text-muted-dark">{label}</Text>
-      <Text className="font-sans text-sm font-semibold tracking-tight text-ink dark:text-ink-dark">{value}</Text>
+    <View className="flex-row items-baseline justify-between gap-3">
+      <Text className="font-sans text-xs text-muted dark:text-muted-dark">{label}</Text>
+      <Text className="font-display text-[17px] font-semibold tracking-tight text-ink dark:text-ink-dark">
+        {value}
+      </Text>
     </View>
   );
-});
+}
 
 /** Action row in the eligible list. */
 const ActionRow = memo(function ActionRow({
@@ -355,6 +455,7 @@ const ActionRow = memo(function ActionRow({
   onArchive,
   onTrash,
   onEdit,
+  isFirst,
 }: {
   entry: NowEligible;
   now: Date;
@@ -364,6 +465,8 @@ const ActionRow = memo(function ActionRow({
   onArchive: (kind: 'next' | 'calendar', id: string) => void;
   onTrash: (kind: CandidateKind, id: string) => void;
   onEdit: (candidate: CandidateAction) => void;
+  /** First row of the grouped list — draws no top divider. */
+  isFirst: boolean;
 }) {
   const action = entry.action;
   const { isDark } = useAppTheme();
@@ -371,10 +474,16 @@ const ActionRow = memo(function ActionRow({
   // Swipe right reveals the 完成 button (issue #17, reworked by issue 27):
   // the gesture is a shortcut to the CONFIRMATION, never past it — the
   // action is completed only when that revealed button is pressed. The
-  // button in the card header is the same action.
+  // round checkbox at the row's start is the same action.
   const swipe = useSwipeReveal(() => onComplete(action));
+  const muted = isDark ? colors.mutedDark : colors.muted;
   return (
-    <View className="overflow-hidden rounded-2xl">
+    <View
+      className={cn(
+        'overflow-hidden',
+        !isFirst && 'border-t border-border/60 dark:border-border-dark/60',
+      )}
+    >
       {/* The affordance the swipe uncovers. Sits UNDER the card, so the row
           slides off it rather than dragging a label along. `w-24` is the
           hook's REVEAL_DX — the two must stay equal or the button is clipped. */}
@@ -404,85 +513,91 @@ const ActionRow = memo(function ActionRow({
         {...swipe.panHandlers}
         style={{ transform: [{ translateX: swipe.translateX }] }}
       >
-        <Card variant="outlined" className="p-3.5 rounded-2xl border-border/70 bg-surface dark:border-border-dark/70 dark:bg-surface-dark shadow-2xs">
-          <View className="flex-row items-start justify-between gap-2">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`开始专注：${action.title}`}
-              accessibilityHint="点击进入专注模式"
-              onPress={() => {
-                if (swipe.revealed) {
-                  swipe.close();
-                  return;
-                }
-                router.push(focusHref(action));
-              }}
-              className="flex-1 gap-2 active:opacity-75"
-            >
-              <View className="flex-row items-start gap-2.5">
-                <View className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent/80 dark:bg-accent-dark/80" />
-                <Text className="flex-1 font-sans text-base font-medium leading-snug text-ink dark:text-ink-dark">
-                  {action.title}
-                </Text>
-              </View>
-              {action.kind === 'next' && (action as NextCandidate).note !== undefined ? (
-                // The note rides along on the candidate (issue #63) so the list
-                // shows the detail without opening the editor. Rendered as ONE
-                // truncated run (task 10-22): the note is Markdown, but a list
-                // row must not grow to the size of the document behind it.
-                <MarkdownNote
-                  mode="inline"
-                  numberOfLines={2}
-                  value={(action as NextCandidate).note ?? ''}
-                />
-              ) : null}
-              <View className="flex-row flex-wrap items-center gap-1.5">
-                {projectName !== undefined ? <Tag label={projectName} tone="neutral" /> : null}
-                <View className="ml-auto flex-row items-center gap-1">
-                  {action.kind === 'calendar' && action.startsAt !== undefined ? (
-                    <Text className="font-sans text-xs text-muted dark:text-muted-dark">
-                      开始 {formatLocalDateTime(action.startsAt)}
-                    </Text>
-                  ) : action.deadline !== undefined ? (
-                    /* Same chip the project screens use (issue #16) — the 待办
-                       view must say 已逾期 / 今天截止 / 还剩 N 天, not a bare date. */
-                    <DeadlineChip deadline={action.deadline} now={now} />
-                  ) : (
-                    <Text className="font-sans text-xs text-muted dark:text-muted-dark">随时</Text>
-                  )}
-                </View>
-              </View>
-            </Pressable>
-            <View className="-mr-1 -mt-1 flex-row items-center gap-1">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`完成行动：${action.title}`}
-                hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                onPress={() => onComplete(action)}
-                className="h-8 w-8 items-center justify-center rounded-full border border-border/80 bg-surface active:scale-95 dark:border-border-dark dark:bg-surface-dark"
-              >
-                <Ionicons
-                  name="checkmark"
-                  size={15}
-                  color={isDark ? colors.accentDark : colors.accent}
-                />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`更多操作：${action.title}`}
-                hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
-                onPress={() => setShowMenu(true)}
-                className="h-8 w-8 items-center justify-center rounded-full border border-border/80 bg-surface active:scale-95 dark:border-border-dark dark:bg-surface-dark"
-              >
-                <Ionicons
-                  name="ellipsis-horizontal"
-                  size={14}
-                  color={isDark ? colors.mutedDark : colors.muted}
-                />
-              </Pressable>
+        {/* Opaque row surface, hover tint included: it slides over the
+            swipe-revealed 完成 button, which shows through any translucent
+            fill (`hover:bg-subtle/50` leaked it on every mouse-over). */}
+        <View className="flex-row items-start gap-3 bg-surface px-4 py-3.5 transition-colors hover:bg-canvas dark:bg-surface-dark dark:hover:bg-surface-container-dark">
+          {/* GTD completion checkbox (DESIGN.md §Checkboxes): a 20px ring
+              that warms to terracotta on hover; 12pt hitSlop keeps the
+              44pt target. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`完成行动：${action.title}`}
+            hitSlop={12}
+            onPress={() => onComplete(action)}
+            className="group mt-0.5 h-5 w-5 items-center justify-center rounded-full border-[1.5px] border-faint transition-colors hover:border-accent hover:bg-accent-soft active:bg-accent-soft dark:border-faint-dark dark:hover:border-accent-dark dark:hover:bg-accent-soft-dark"
+          >
+            {/* Hover preview of the check (web); touch shows the empty ring. */}
+            <View className="opacity-0 group-hover:opacity-100">
+              <Ionicons
+                name="checkmark"
+                size={12}
+                color={isDark ? colors.accentDark : colors.accent}
+              />
             </View>
-          </View>
-        </Card>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`开始专注：${action.title}`}
+            accessibilityHint="点击进入专注模式"
+            onPress={() => {
+              if (swipe.revealed) {
+                swipe.close();
+                return;
+              }
+              router.push(focusHref(action));
+            }}
+            className="min-w-0 flex-1 gap-1 active:opacity-75"
+          >
+            <Text className="font-sans text-[15px] font-medium leading-snug text-ink dark:text-ink-dark">
+              {action.title}
+            </Text>
+            {action.kind === 'next' && (action as NextCandidate).note !== undefined ? (
+              // The note rides along on the candidate (issue #63) so the list
+              // shows the detail without opening the editor. Rendered as ONE
+              // truncated run (task 10-22): the note is Markdown, but a list
+              // row must not grow to the size of the document behind it.
+              <MarkdownNote
+                mode="inline"
+                numberOfLines={2}
+                value={(action as NextCandidate).note ?? ''}
+              />
+            ) : null}
+            <View className="mt-0.5 flex-row flex-wrap items-center gap-x-2.5 gap-y-1">
+              {projectName !== undefined ? (
+                <View className="flex-row items-center gap-1">
+                  <Ionicons name="folder-outline" size={12} color={muted} />
+                  <Text
+                    numberOfLines={1}
+                    className="font-sans text-xs text-muted dark:text-muted-dark"
+                  >
+                    {projectName}
+                  </Text>
+                </View>
+              ) : null}
+              {action.kind === 'calendar' && action.startsAt !== undefined ? (
+                <Text className="font-sans text-xs text-muted dark:text-muted-dark">
+                  开始 {formatLocalDateTime(action.startsAt)}
+                </Text>
+              ) : action.deadline !== undefined ? (
+                /* Same chip the project screens use (issue #16) — the 待办
+                   view must say 已逾期 / 今天截止 / 还剩 N 天, not a bare date. */
+                <DeadlineChip deadline={action.deadline} now={now} />
+              ) : (
+                <Text className="font-sans text-xs text-faint dark:text-faint-dark">随时</Text>
+              )}
+            </View>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`更多操作：${action.title}`}
+            hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
+            onPress={() => setShowMenu(true)}
+            className="-mr-1.5 -mt-1 h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-border/50 active:bg-border/70 dark:hover:bg-border-dark/60"
+          >
+            <Ionicons name="ellipsis-horizontal" size={16} color={muted} />
+          </Pressable>
+        </View>
       </Animated.View>
       <ActionMenuModal
         visible={showMenu}
@@ -507,33 +622,31 @@ const ActionRow = memo(function ActionRow({
 function EmptyExecutionPool() {
   const { isDark } = useAppTheme();
   return (
-    <View className="items-center justify-center rounded-3xl border border-dashed border-border/80 bg-surface/60 px-4 py-8 text-center dark:border-border-dark/80 dark:bg-surface-dark/60">
-      {/* Icon badge with pulsing ambiance */}
-      <View className="relative mb-4 h-16 w-16 items-center justify-center rounded-2xl border border-accent/20 bg-accent/10 shadow-sm dark:border-accent-dark/30 dark:bg-accent-dark/20">
-        <Ionicons name="time-outline" size={32} color={isDark ? colors.accentDark : colors.accent} />
-        <View className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-surface bg-accent dark:border-surface-dark dark:bg-accent-dark" />
+    <View className="items-center justify-center rounded-2xl border border-dashed border-border bg-surface/60 px-6 py-12 dark:border-border-dark dark:bg-surface-dark/50">
+      <View className="mb-4 h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft dark:bg-accent-soft-dark">
+        <Ionicons name="sunny-outline" size={26} color={isDark ? colors.accentDark : colors.accent} />
       </View>
 
-      <Text className="font-display text-base font-bold tracking-tight text-ink dark:text-ink-dark">
+      <Text className="font-display text-lg font-bold tracking-tight text-ink dark:text-ink-dark">
         执行池是空的
       </Text>
-      <Text className="mt-1 max-w-[260px] text-center font-sans text-xs leading-relaxed text-muted dark:text-muted-dark">
+      <Text className="mt-1.5 max-w-[280px] text-center font-sans text-[13px] leading-5 text-muted dark:text-muted-dark">
         去收件箱捕获一条待办，系统会按可用时间排好接下来该做的事。
       </Text>
 
       <View className="mt-5">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="去收件箱捕获"
-          hitSlop={CHIP_HIT_SLOP}
+        <Button
+          label="去收件箱捕获"
+          variant="tinted"
+          leading={
+            <Ionicons
+              name="file-tray-outline"
+              size={15}
+              color={isDark ? colors.accentDark : colors.accent}
+            />
+          }
           onPress={() => router.push('/(tabs)/inbox')}
-          className="flex-row items-center gap-1.5 rounded-full bg-ink px-4 py-2 shadow-sm active:scale-95 dark:bg-ink-dark"
-        >
-          <Ionicons name="file-tray-outline" size={14} color={isDark ? colors.canvasDark : colors.canvas} />
-          <Text className="font-sans text-xs font-semibold text-canvas dark:text-canvas-dark">
-            去收件箱捕获
-          </Text>
-        </Pressable>
+        />
       </View>
     </View>
   );
@@ -558,11 +671,14 @@ function TodayHabitSection({
   todayDone,
   todayRowsCount,
   onCatchUpHabit,
+  compact = false,
 }: {
   habits: HabitWithProgress[];
   todayDone: number;
   todayRowsCount: number;
   onCatchUpHabit: (habitDayId: string) => void;
+  /** The 256px desktop rail cannot hold the footer text and button on one line. */
+  compact?: boolean;
 }) {
   const { isDark } = useAppTheme();
   const totalDone = useMemo(
@@ -573,38 +689,42 @@ function TodayHabitSection({
   const catchUpRows = habits.filter((row) => row.yesterday !== null);
 
   return (
-    <Card className="gap-3 p-4 shadow-2xs rounded-2xl border-border/70 bg-surface dark:border-border-dark/70 dark:bg-surface-dark">
-      <View className="flex-row items-center justify-between">
+    <Card variant="outlined" className="gap-3 p-4">
+      {/* Header: title on the left, 管理 on the right. The day counter sits
+          on its own line beside the progress bar, so the 224px desktop rail
+          never has to fit three things on one row. */}
+      <View className="min-h-8 flex-row items-center justify-between gap-2">
         <View className="flex-row items-center gap-2">
-          <View className="h-6 w-6 items-center justify-center rounded-lg bg-accent/10 dark:bg-accent-dark/20">
-            <Ionicons name="checkmark-circle-outline" size={14} color={isDark ? colors.accentDark : colors.accent} />
+          <View className="h-6 w-6 items-center justify-center rounded-lg bg-accent-soft dark:bg-accent-soft-dark">
+            <Ionicons name="leaf-outline" size={13} color={isDark ? colors.accentDark : colors.accent} />
           </View>
           <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
             今日习惯
           </Text>
         </View>
+        {habits.length > 0 ? (
+          <Button
+            size="sm"
+            label="管理"
+            variant="ghost"
+            className="-mr-2"
+            onPress={() => router.push('/habits')}
+          />
+        ) : null}
+      </View>
 
-        <View className="flex-row items-center gap-2">
-          {habits.length > 0 ? (
-            <Button
-              size="sm"
-              label="管理"
-              variant="ghost"
-              onPress={() => router.push('/habits')}
-            />
-          ) : null}
-          <View className="rounded-full bg-surface-container px-2.5 py-0.5 dark:bg-surface-container-dark">
-            <Text className="font-mono text-xs font-medium text-muted dark:text-muted-dark">
-              今天习惯 {todayDone}/{todayRowsCount}
-            </Text>
-          </View>
-        </View>
+      <View className="gap-2">
+        <Text className="font-sans text-xs font-medium text-muted dark:text-muted-dark">
+          今天习惯 {todayDone}/{todayRowsCount}
+        </Text>
+        {habits.length > 0 ? (
+          <ProgressBar value={todayRowsCount > 0 ? todayDone / todayRowsCount : 0} />
+        ) : null}
       </View>
 
       {habits.length > 0 ? (
         <>
-          <ProgressBar value={todayRowsCount > 0 ? todayDone / todayRowsCount : 0} />
-          <Text className="font-sans text-xs text-muted dark:text-muted-dark">
+          <Text className="font-sans text-xs leading-5 text-muted dark:text-muted-dark">
             进行中 {habits.length} 个 · {cycleSummary(habits)} · 本期累计 {totalDone} 天
             {unscheduledCount > 0 ? ` · 今天无安排 ${unscheduledCount} 项` : ''}
           </Text>
@@ -620,7 +740,7 @@ function TodayHabitSection({
                   accessibilityLabel={`补打卡昨天：${row.habit.title}`}
                   hitSlop={CHIP_HIT_SLOP}
                   onPress={() => onCatchUpHabit(row.yesterday!.id)}
-                  className="h-8 items-center justify-center rounded-full border border-accent/60 bg-accent/10 px-3 shadow-2xs active:bg-accent/20 dark:border-accent-dark/60 dark:bg-accent-dark/20"
+                  className="h-7 items-center justify-center rounded-full border border-accent/30 bg-accent-soft px-3 transition-colors hover:bg-accent/10 active:bg-accent/15 dark:border-accent-dark/40 dark:bg-accent-soft-dark"
                 >
                   <Text className="font-sans text-xs font-medium text-accent dark:text-accent-dark">
                     + {row.habit.title}
@@ -631,27 +751,30 @@ function TodayHabitSection({
           ) : null}
         </>
       ) : (
-        <View className="gap-3">
-          <Text className="font-sans text-xs leading-relaxed text-muted dark:text-muted-dark">
-            还没有习惯 — 创建后每天会生成一条行动，准时出现在这里的执行池中。
+        <View className={cn(compact ? 'gap-2' : 'flex-row items-center justify-between gap-3')}>
+          <Text
+            className={cn(
+              'font-sans text-xs leading-relaxed text-muted dark:text-muted-dark',
+              compact ? '' : 'flex-1',
+            )}
+          >
+            还没有习惯 — 每天生成一条行动。
           </Text>
-          <View className="flex-row items-center justify-between border-t border-border/40 pt-3 dark:border-border-dark/40">
-            <Text className="font-sans text-[11px] text-muted/80 dark:text-muted-dark/80">
-              建立日常节奏，保持心流
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="去创建习惯"
+            hitSlop={CHIP_HIT_SLOP}
+            onPress={() => router.push('/habits')}
+            className={cn(
+              'flex-row items-center gap-1 rounded-lg border border-border bg-surface transition-colors hover:bg-subtle active:bg-subtle dark:border-border-dark dark:bg-surface-dark dark:hover:bg-surface-container-dark',
+              compact ? 'justify-center px-3 py-2' : 'shrink-0 px-3 py-1.5',
+            )}
+          >
+            <Ionicons name="add" size={14} color={isDark ? colors.mutedDark : colors.muted} />
+            <Text className="font-sans text-xs font-medium text-ink dark:text-ink-dark">
+              去创建习惯
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="去创建习惯"
-              hitSlop={CHIP_HIT_SLOP}
-              onPress={() => router.push('/habits')}
-              className="flex-row items-center gap-1 rounded-lg border border-border/80 bg-surface-container px-3 py-1.5 active:scale-95 dark:border-border-dark dark:bg-surface-container-dark"
-            >
-              <Ionicons name="add" size={14} color={isDark ? colors.mutedDark : colors.muted} />
-              <Text className="font-sans text-xs font-medium text-ink dark:text-ink-dark">
-                去创建习惯
-              </Text>
-            </Pressable>
-          </View>
+          </Pressable>
         </View>
       )}
     </Card>
@@ -659,61 +782,56 @@ function TodayHabitSection({
 }
 
 /**
- * The 已完成行动 window's entry (issue 27) — completion is a separate,
- * reversible decision, so it needs a place to be reviewed and undone. Shared
- * by the populated pool and the empty-pool branch: an empty execution pool
- * must not make completed work unreachable.
+ * Secondary destinations (已完成行动 / 资料库) share ONE compact card. Two
+ * full cards for two one-line links read as primary content; one card with
+ * a divider keeps them reachable without competing with the hero.
  */
-function CompletedActionsEntry() {
+function SecondaryEntryRow({
+  icon,
+  label,
+  accessibilityLabel,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
   const { isDark } = useAppTheme();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="查看已完成行动"
-      hitSlop={CHIP_HIT_SLOP}
-      onPress={() => router.push('/completed')}
-      className="flex-row items-center justify-between rounded-2xl border border-border/60 bg-surface/70 px-3.5 py-2.5 active:bg-surface-container dark:border-border-dark/60 dark:bg-surface-dark/70 dark:active:bg-surface-container-dark shadow-2xs"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      className="flex-1 flex-row items-center justify-center gap-1.5 px-2 py-2.5 transition-colors hover:bg-subtle active:bg-subtle dark:hover:bg-surface-container-dark/50 dark:active:bg-surface-container-dark/70"
     >
-      <View className="flex-row items-center gap-2">
-        <Ionicons name="checkmark-done-outline" size={15} color={isDark ? colors.mutedDark : colors.muted} />
-        <Text className="font-sans text-sm font-medium text-ink dark:text-ink-dark">
-          已完成行动
-        </Text>
-      </View>
-      <View className="flex-row items-center gap-1">
-        <Text className="font-sans text-xs text-muted dark:text-muted-dark">查看与恢复</Text>
-        <Ionicons name="chevron-forward" size={13} color={isDark ? colors.mutedDark : colors.muted} />
-      </View>
+      <Ionicons name={icon} size={14} color={isDark ? colors.mutedDark : colors.muted} />
+      <Text className="font-sans text-xs font-medium text-ink dark:text-ink-dark">{label}</Text>
     </Pressable>
   );
 }
 
-/**
- * The reference library's entry (issue #90) — a secondary list like
- * 已完成行动, not a new tab. Rendered only when the optional library is
- * enabled; the Settings switch hides it without deleting stored references.
- */
-function ReferenceLibraryEntry() {
-  const { isDark } = useAppTheme();
+function SecondaryEntries({ showReferenceLibrary }: { showReferenceLibrary: boolean }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="打开资料库"
-      hitSlop={CHIP_HIT_SLOP}
-      onPress={() => router.push('/references')}
-      className="flex-row items-center justify-between rounded-2xl border border-border/60 bg-surface/70 px-3.5 py-2.5 active:bg-surface-container dark:border-border-dark/60 dark:bg-surface-dark/70 dark:active:bg-surface-container-dark shadow-2xs"
-    >
-      <View className="flex-row items-center gap-2">
-        <Ionicons name="library-outline" size={15} color={isDark ? colors.mutedDark : colors.muted} />
-        <Text className="font-sans text-sm font-medium text-ink dark:text-ink-dark">
-          资料库
-        </Text>
-      </View>
-      <View className="flex-row items-center gap-1">
-        <Text className="font-sans text-xs text-muted dark:text-muted-dark">查看与检索</Text>
-        <Ionicons name="chevron-forward" size={13} color={isDark ? colors.mutedDark : colors.muted} />
-      </View>
-    </Pressable>
+    <View className="flex-row overflow-hidden rounded-xl border border-border/70 bg-surface dark:border-border-dark/70 dark:bg-surface-dark">
+      <SecondaryEntryRow
+        icon="checkmark-done-outline"
+        label="已完成行动"
+        accessibilityLabel="查看已完成行动"
+        onPress={() => router.push('/completed')}
+      />
+      {showReferenceLibrary ? (
+        <>
+          <View className="w-px bg-border/70 dark:bg-border-dark/70" />
+          <SecondaryEntryRow
+            icon="library-outline"
+            label="资料库"
+            accessibilityLabel="打开资料库"
+            onPress={() => router.push('/references')}
+          />
+        </>
+      ) : null}
+    </View>
   );
 }
 
@@ -765,8 +883,13 @@ export default function NowScreen() {
     windowEnd: string;
   } | null>(null);
   const [isListExpanded, setIsListExpanded] = useState(true);
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const [isRailCollapsed, setIsRailCollapsed] = useState(false);
+  const topPadding = useScreenTopPadding();
+  const isDesktop = useIsDesktop();
+  const isWideDesktop = useIsWideDesktop();
+  /** The rail exists only at ≥1280px AND when the user has not collapsed it.
+   *  Collapsing moves the rail's content back into the main column. */
+  const showRail = isWideDesktop && !isRailCollapsed;
   const mutationError = skipError ?? snoozeError ?? trashError ?? archiveError ?? completeError ?? habitError;
 
   const eligible = data?.eligible ?? [];
@@ -960,17 +1083,41 @@ export default function NowScreen() {
     [complete, reloadHabits],
   );
 
+  /** Secondary entries and the habit summary move to the desktop right rail
+   *  when there is room; on the single-column layout they stay in the flow. */
+  const entries = <SecondaryEntries showReferenceLibrary={referenceLibraryEnabled} />;
+  const habitSection =
+    habitRows !== null ? (
+      <TodayHabitSection
+        habits={habits}
+        todayDone={todayDone}
+        todayRowsCount={todayRows.length}
+        onCatchUpHabit={handleCatchUpHabit}
+        compact={showRail}
+      />
+    ) : null;
+
   return (
     <View className="flex-1 bg-canvas dark:bg-canvas-dark">
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingTop: topPadding, paddingHorizontal: 16, paddingBottom: 32 }}
+        contentContainerStyle={{
+          paddingTop: topPadding,
+          paddingHorizontal: isDesktop ? 32 : 16,
+          paddingBottom: isDesktop ? 48 : 32,
+        }}
         keyboardShouldPersistTaps="handled"
       >
-        <View className="w-full max-w-4xl mx-auto flex-1">
+        <View className="w-full max-w-6xl mx-auto flex-1">
         {/* Top Header */}
-        <TopHeader />
+        <TopHeader
+          showRailToggle={isWideDesktop}
+          railCollapsed={isRailCollapsed}
+          onToggleRail={() => setIsRailCollapsed((prev) => !prev)}
+        />
 
+        <View className={cn(showRail ? 'flex-row items-start gap-8' : 'gap-4')}>
+          <View className={cn('min-w-0', showRail ? 'flex-1 gap-4' : 'gap-4')}>
         {/* Filter and Context Card — Primary Engine Input */}
         <FilterContextCard settings={settings} update={update} />
 
@@ -979,15 +1126,19 @@ export default function NowScreen() {
          *  Hidden when nothing is open (the bottom section stays as the full
          *  view). */}
         {uncheckedHabits.length > 0 ? (
-          <Card className="mt-3 gap-3 rounded-2xl border border-border/70 bg-surface p-4 shadow-2xs dark:border-border-dark/70 dark:bg-surface-dark">
-            <View className="flex-row items-center justify-between">
+          <Card variant="outlined" className="gap-1 px-4 pb-2 pt-3">
+            <View className="flex-row items-center justify-between pb-1">
               <View className="flex-row items-center gap-2">
-                <View className="h-1.5 w-1.5 rounded-full bg-accent dark:bg-accent-dark" />
-                <Text className="font-sans text-xs font-semibold tracking-wider text-muted dark:text-muted-dark">
+                <Ionicons
+                  name="leaf-outline"
+                  size={14}
+                  color={isDark ? colors.accentDark : colors.accent}
+                />
+                <Text className="font-sans text-xs font-semibold text-muted dark:text-muted-dark">
                   今日习惯待打卡
                 </Text>
-                <View className="rounded-full bg-accent/15 px-2 py-0.5 dark:bg-accent-dark/25">
-                  <Text className="font-mono text-[11px] font-bold text-accent dark:text-accent-dark">
+                <View className="min-w-[20px] items-center rounded-full bg-accent-soft px-1.5 py-px dark:bg-accent-soft-dark">
+                  <Text className="font-sans text-[11px] font-bold text-accent dark:text-accent-dark">
                     {uncheckedHabits.length}
                   </Text>
                 </View>
@@ -998,19 +1149,22 @@ export default function NowScreen() {
                 hitSlop={CHIP_HIT_SLOP}
                 onPress={() => router.push('/habits')}
               >
-                <Text className="font-sans text-xs font-medium text-muted hover:text-ink dark:text-muted-dark">
+                <Text className="font-sans text-xs font-medium text-muted hover:text-ink dark:text-muted-dark dark:hover:text-ink-dark">
                   全部
                 </Text>
               </Pressable>
             </View>
-            <View className="gap-2 pt-0.5">
-              {uncheckedHabits.slice(0, 3).map((row) => (
+            <View>
+              {uncheckedHabits.slice(0, 3).map((row, index) => (
                 <View
                   key={row.habit.id}
-                  className="flex-row items-center justify-between rounded-xl border border-border/40 bg-surface-container/30 px-3.5 py-2 dark:border-border-dark/40 dark:bg-surface-container-dark/30"
+                  className={cn(
+                    'flex-row items-center justify-between py-2',
+                    index > 0 && 'border-t border-border/50 dark:border-border-dark/50',
+                  )}
                 >
                   <Text
-                    className="flex-1 font-sans text-sm font-medium text-ink dark:text-ink-dark mr-2"
+                    className="mr-2 flex-1 font-sans text-sm font-medium text-ink dark:text-ink-dark"
                     numberOfLines={1}
                   >
                     {row.habit.title}
@@ -1020,7 +1174,7 @@ export default function NowScreen() {
                     accessibilityLabel={`快速打卡：${row.habit.title}`}
                     hitSlop={CHIP_HIT_SLOP}
                     onPress={() => handleCompleteHabit(row.today!.id, row.habit)}
-                    className="h-7 items-center justify-center rounded-full border border-accent/50 bg-accent/10 px-3 active:scale-95 dark:border-accent-dark/50 dark:bg-accent-dark/20"
+                    className="h-7 items-center justify-center rounded-full border border-accent/30 bg-accent-soft px-3 transition-colors hover:bg-accent/10 active:bg-accent/15 dark:border-accent-dark/40 dark:bg-accent-soft-dark"
                   >
                     <Text className="font-sans text-xs font-semibold text-accent dark:text-accent-dark">
                       ✓ 打卡
@@ -1033,7 +1187,7 @@ export default function NowScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="查看全部未打卡习惯"
                   onPress={() => router.push('/habits')}
-                  className="pt-0.5"
+                  className="border-t border-border/50 py-2 dark:border-border-dark/50"
                 >
                   <Text className="font-sans text-xs text-muted dark:text-muted-dark">
                     还有 {uncheckedHabits.length - 3} 项…
@@ -1056,14 +1210,13 @@ export default function NowScreen() {
           </Text>
         ) : null}
 
-        <View className="mt-3 gap-3.5">
           {error !== null ? (
-            <Card className="items-center p-6 text-center">
-              <Text className="font-sans text-sm font-semibold text-danger">加载执行池失败</Text>
-              <Text className="mt-1 font-sans text-xs text-muted">{errorMessage(error)}</Text>
+            <Card variant="outlined" className="items-center p-6">
+              <Text className="font-sans text-sm font-semibold text-danger dark:text-danger-dark">加载执行池失败</Text>
+              <Text className="mt-1 font-sans text-xs text-muted dark:text-muted-dark">{errorMessage(error)}</Text>
             </Card>
           ) : data === null ? (
-            <Card className="items-center gap-3 p-6 text-center">
+            <Card variant="outlined" className="items-center gap-3 p-6">
               <View className="flex-row items-center gap-2">
                 <View className="h-4 w-16 rounded-full bg-surface-container dark:bg-surface-container-dark" />
                 <View className="h-4 w-12 rounded-full bg-surface-container/60 dark:bg-surface-container-dark/60" />
@@ -1074,169 +1227,163 @@ export default function NowScreen() {
           ) : data.poolEmpty ? (
             <>
               <EmptyExecutionPool />
-              <CompletedActionsEntry />
-              {referenceLibraryEnabled ? <ReferenceLibraryEntry /> : null}
+              {!showRail ? entries : null}
             </>
           ) : (
             <>
               {displayed !== null &&
               displayed.action.kind !== 'habit' &&
               shouldOfferReclarify(displayed.action.consecutiveSkips) ? (
-                <Card className="border-warning bg-warning/10 p-3.5">
-                  <Text className="font-sans text-sm font-medium text-ink dark:text-ink-dark">
+                <View className="flex-row items-center gap-3 rounded-2xl border border-warning/30 bg-tag-earth-3-bg p-3.5 dark:border-warning-dark/40 dark:bg-warning-dark/10">
+                  <Ionicons
+                    name="refresh-outline"
+                    size={16}
+                    color={isDark ? colors.warningDark : colors.warning}
+                  />
+                  <Text className="flex-1 font-sans text-sm font-medium leading-5 text-ink dark:text-ink-dark">
                     这个任务已连续跳过 {displayed.action.consecutiveSkips} 次 — 重新明确下一步？
                   </Text>
-                  <View className="mt-2.5">
-                    <Button
-                      size="sm"
-                      label="重新明晰"
-                      variant="secondary"
-                      onPress={() =>
-                        router.push(`/reclarify/${displayed.action.id}?kind=${displayed.action.kind}`)
-                      }
-                    />
-                  </View>
-                </Card>
+                  <Button
+                    size="sm"
+                    label="重新明晰"
+                    variant="secondary"
+                    onPress={() =>
+                      router.push(`/reclarify/${displayed.action.id}?kind=${displayed.action.kind}`)
+                    }
+                  />
+                </View>
               ) : null}
 
               {displayed !== null ? (
                 <>
-                  {/* Recommendation Hero Card — prioritized first */}
-                  <Card
-                    variant="elevated"
-                    className="relative overflow-hidden rounded-2xl border border-accent/25 bg-surface p-5 shadow-sm dark:border-accent-dark/30 dark:bg-surface-dark"
-                  >
-                    {/* Top decorative accent highlight bar */}
-                    <View className="absolute top-0 left-0 right-0 h-1 bg-accent/80 dark:bg-accent-dark/80" />
-
-                    <View className="mb-3 flex-row items-center justify-between">
-                      <View className="flex-row items-center gap-2">
-                        <Tag label={KIND_LABELS[displayed.action.kind]} tone="accent" />
-                        {displayed.action.estMinutes > 0 ? (
-                          <Tag label={`${displayed.action.estMinutes} 分钟`} tone="neutral" />
-                        ) : null}
+                  {/* Recommendation Hero Card — the one focal point of the
+                      screen: the action, why it was picked, and its three
+                      decisions (开始 / 换一个 / 稍后) in a footer bar inside
+                      the same card, so the choice reads as one unit. */}
+                  <View className="overflow-hidden rounded-2xl border border-accent/25 bg-surface shadow-md dark:border-accent-dark/30 dark:bg-surface-dark">
+                    <View className="px-5 pb-4 pt-4 md:px-6 md:pt-5">
+                      <View className="mb-3 flex-row items-center justify-between">
+                        <View className="flex-row items-center gap-2">
+                          <Tag label={KIND_LABELS[displayed.action.kind]} tone="accent" />
+                          {displayed.action.estMinutes > 0 ? (
+                            <Tag label={`${displayed.action.estMinutes} 分钟`} tone="neutral" />
+                          ) : null}
+                        </View>
+                        <View className="-mr-2 -mt-1 flex-row items-center gap-0.5">
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`完成行动：${displayed.action.title}`}
+                            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                            onPress={() => handleComplete(displayed.action)}
+                            className="h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-accent-soft active:bg-accent-soft dark:hover:bg-accent-soft-dark"
+                          >
+                            <Ionicons
+                              name="checkmark-circle-outline"
+                              size={19}
+                              color={isDark ? colors.accentDark : colors.accent}
+                            />
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`更多操作：${displayed.action.title}`}
+                            hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
+                            onPress={() => setHeroMenuTargetId(displayed.action.id)}
+                            className="h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-subtle active:bg-subtle dark:hover:bg-surface-container-dark"
+                          >
+                            <Ionicons
+                              name="ellipsis-horizontal"
+                              size={16}
+                              color={isDark ? colors.mutedDark : colors.muted}
+                            />
+                          </Pressable>
+                        </View>
                       </View>
-                      <View className="-mr-1 -mt-1 flex-row items-center gap-1">
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`完成行动：${displayed.action.title}`}
-                          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                          onPress={() => handleComplete(displayed.action)}
-                          className="h-8 w-8 items-center justify-center rounded-full border border-border/80 bg-surface active:scale-95 dark:border-border-dark dark:bg-surface-dark"
-                        >
-                          <Ionicons
-                            name="checkmark"
-                            size={15}
-                            color={isDark ? colors.accentDark : colors.accent}
-                          />
-                        </Pressable>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`更多操作：${displayed.action.title}`}
-                          hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
-                          onPress={() => setHeroMenuTargetId(displayed.action.id)}
-                          className="h-8 w-8 items-center justify-center rounded-full border border-border/80 bg-surface active:scale-95 dark:border-border-dark dark:bg-surface-dark"
-                        >
-                          <Ionicons
-                            name="ellipsis-horizontal"
-                            size={14}
-                            color={isDark ? colors.mutedDark : colors.muted}
-                          />
-                        </Pressable>
-                      </View>
-                    </View>
-                    <Text className="font-display text-xl font-bold tracking-tight leading-snug text-ink dark:text-ink-dark sm:text-2xl">
-                      {displayed.action.title}
-                    </Text>
-                    {displayed.action.kind === 'next' &&
-                    (displayed.action as NextCandidate).note !== undefined ? (
-                      // The hero is the ONLY place this action renders (the
-                      // list excludes it), so its note preview must ride here
-                      // too — same two-line inline run as an alternative row.
-                      <MarkdownNote
-                        mode="inline"
-                        numberOfLines={2}
-                        className="mt-2"
-                        value={(displayed.action as NextCandidate).note ?? ''}
-                      />
-                    ) : null}
-                    {subtitleParts.length > 0 ? (
-                      <Text className="mt-1.5 font-sans text-xs text-muted dark:text-muted-dark">
-                        {subtitleParts.join(' · ')}
+                      <Text className="font-display text-[22px] font-bold leading-8 tracking-tight text-ink dark:text-ink-dark md:text-[26px] md:leading-9">
+                        {displayed.action.title}
                       </Text>
-                    ) : null}
-
-                    {displayReasons.length > 0 ? (
-                      <View className="mt-4 rounded-xl border border-border/50 bg-surface-container/50 p-3 dark:border-border-dark/50 dark:bg-surface-container-dark/50">
-                        <Text className="mb-2 font-sans text-xs font-semibold text-muted dark:text-muted-dark">
-                          为什么是它？
+                      {displayed.action.kind === 'next' &&
+                      (displayed.action as NextCandidate).note !== undefined ? (
+                        // The hero is the ONLY place this action renders (the
+                        // list excludes it), so its note preview must ride here
+                        // too — same two-line inline run as an alternative row.
+                        <MarkdownNote
+                          mode="inline"
+                          numberOfLines={2}
+                          className="mt-2"
+                          value={(displayed.action as NextCandidate).note ?? ''}
+                        />
+                      ) : null}
+                      {subtitleParts.length > 0 ? (
+                        <Text className="mt-2 font-sans text-[13px] text-muted dark:text-muted-dark">
+                          {subtitleParts.join(' · ')}
                         </Text>
-                        <View className="flex-row flex-wrap gap-1.5">
+                      ) : null}
+
+                      {displayReasons.length > 0 ? (
+                        <View className="mt-4 flex-row flex-wrap items-center gap-x-2 gap-y-1 border-t border-dashed border-border pt-3 dark:border-border-dark">
+                          <Text className="font-sans text-xs font-semibold text-ink/70 dark:text-ink-dark/70">
+                            为什么是它？
+                          </Text>
                           {displayReasons.map((reason, idx) => {
                             const primary = idx === primaryReasonIndex;
                             return (
-                              <View
+                              <Text
                                 key={`${reason.type}-${reason.code}`}
                                 className={cn(
-                                  'flex-row items-center rounded-lg px-2.5 py-1',
+                                  'font-sans text-xs',
                                   primary
-                                    ? 'border border-accent/25 bg-accent/10 dark:border-accent-dark/30 dark:bg-accent-dark/20'
-                                    : 'border border-border/60 bg-surface/80 dark:border-border-dark/60 dark:bg-surface-dark/80',
+                                    ? 'font-semibold text-accent dark:text-accent-dark'
+                                    : 'text-muted dark:text-muted-dark',
                                 )}
                               >
-                                <Text
-                                  className={cn(
-                                    'font-sans text-xs',
-                                    primary
-                                      ? 'font-medium text-accent dark:text-accent-dark'
-                                      : 'text-ink/80 dark:text-ink-dark/80',
-                                  )}
-                                >
-                                  {primary ? '★ ' : ''}
-                                  {REASON_LABELS[reason.code]}
-                                </Text>
-                              </View>
+                                {idx > 0 ? '· ' : ''}
+                                {primary ? '★ ' : ''}
+                                {REASON_LABELS[reason.code]}
+                              </Text>
                             );
                           })}
                         </View>
-                      </View>
-                    ) : null}
-                  </Card>
+                      ) : null}
+                    </View>
 
-                  {/* Primary & Secondary Action Button Toolbar */}
-                  <View className="gap-2.5">
-                    <Button
-                      size="lg"
-                      label="开始"
-                      className="w-full shadow-sm"
-                      onPress={() => router.push(focusHref(displayed.action))}
-                    />
-                    <View className="flex-row gap-3">
-                      <View className="flex-1">
+                    {/* Decision bar */}
+                    <View className="flex-row flex-wrap items-center gap-2.5 border-t border-border/70 bg-subtle/70 px-5 py-3.5 dark:border-border-dark/70 dark:bg-subtle-dark/70 md:px-6">
+                      <Button
+                        size="lg"
+                        label="开始"
+                        className="w-full md:w-auto md:min-w-[160px]"
+                        leading={
+                          <Ionicons
+                            name="play"
+                            size={15}
+                            color={isDark ? colors.onAccentDark : colors.onAccent}
+                          />
+                        }
+                        onPress={() => router.push(focusHref(displayed.action))}
+                      />
+                      <View className="flex-1 flex-row gap-2.5 md:flex-none">
                         <Button
                           label="换一个"
                           variant="secondary"
-                          className="w-full"
+                          className="flex-1 md:h-11 md:flex-none md:px-5"
                           disabled={eligible.length < 2}
                           onPress={() => void handleSkip()}
                         />
-                      </View>
-                      <View className="flex-1">
                         <Button
                           label="稍后"
                           variant="secondary"
-                          className="w-full"
+                          className="flex-1 md:h-11 md:flex-none md:px-5"
                           onPress={() =>
                             setSnoozeTarget({ kind: displayed.action.kind, id: displayed.action.id })
                           }
                         />
                       </View>
+                      {eligible.length === 1 ? (
+                        <Text className="w-full text-center font-sans text-xs text-muted dark:text-muted-dark md:ml-auto md:w-auto">
+                          暂无其他备选
+                        </Text>
+                      ) : null}
                     </View>
-                    {eligible.length === 1 ? (
-                      <Text className="text-center font-sans text-xs text-muted dark:text-muted-dark">
-                        暂无其他备选
-                      </Text>
-                    ) : null}
                   </View>
 
                   <ActionMenuModal
@@ -1273,7 +1420,7 @@ export default function NowScreen() {
                   />
                 </>
               ) : (
-                <Card className="items-center p-6 text-center">
+                <Card variant="outlined" className="items-center p-6">
                   <Text className="font-sans text-base font-semibold text-ink dark:text-ink-dark">
                     没有任何适合当前可用时间的行动
                   </Text>
@@ -1288,41 +1435,42 @@ export default function NowScreen() {
                 </Card>
               )}
 
-              {/* Stats row — pool overview. Hidden when every candidate was
-                  filtered: 0/N · 0 分钟 · 轻 would be noise, not a summary. */}
-              {eligible.length > 0 ? (
-                <View className="flex-row items-center rounded-2xl border border-border/60 bg-surface/70 px-2 py-1.5 shadow-2xs backdrop-blur-sm dark:border-border-dark/60 dark:bg-surface-dark/70">
-                  <StatsCell label="可执行" value={`${eligible.length}/${totalCount} 项`} />
-                  <View className="h-6 w-px bg-border/40 dark:bg-border-dark/40" />
-                  <StatsCell label="预计耗时" value={`${totalEst} 分钟`} />
-                  <View className="h-6 w-px bg-border/40 dark:bg-border-dark/40" />
-                  <StatsCell label="认知负荷" value={cognitiveLoadLabel(totalEst)} />
-                </View>
+              {/* Compact stats line — hidden when every candidate was filtered:
+                  0/N · 0 分钟 · 轻 would be noise, not a summary. The wide
+                  layout moves the summary into the right rail. */}
+              {!showRail && eligible.length > 0 ? (
+                <StatsLine
+                  eligibleCount={eligible.length}
+                  totalCount={totalCount}
+                  totalEst={totalEst}
+                />
               ) : null}
 
-              <CompletedActionsEntry />
-              {referenceLibraryEnabled ? <ReferenceLibraryEntry /> : null}
+              {!showRail ? entries : null}
 
               {/* The alternative list — everything except the hero card, so
                   the same action never appears twice. Hidden entirely when
                   the recommendation is the only eligible item. */}
               {alternativeEntries.length > 0 ? (
-                <View className="gap-2.5">
-                  <View className="flex-row items-center justify-between px-1">
-                    <Text className="font-sans text-xs font-semibold text-muted dark:text-muted-dark">
+                <View className="mt-2 gap-2">
+                  <View className="flex-row items-center justify-between pl-1">
+                    <Text className="font-sans text-[13px] font-semibold text-ink dark:text-ink-dark">
                       可执行备选事项 ({alternativeEntries.length})
                     </Text>
                     <Button
                       size="sm"
                       variant="ghost"
                       label={isListExpanded ? '收起清单' : '展开清单'}
+                      className="-mr-2"
                       onPress={() => setIsListExpanded((prev) => !prev)}
                     />
                   </View>
                   {isListExpanded ? (
-                    alternativeEntries.map((entry) => (
+                    <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface shadow-2xs dark:border-border-dark/70 dark:bg-surface-dark">
+                    {alternativeEntries.map((entry, index) => (
                       <ActionRow
                         key={entry.action.id}
+                        isFirst={index === 0}
                         entry={entry}
                         now={now}
                         projectName={
@@ -1336,13 +1484,14 @@ export default function NowScreen() {
                         onTrash={handleTrash}
                         onEdit={handleEdit}
                       />
-                    ))
+                    ))}
+                    </View>
                   ) : (
                     <Pressable
                       onPress={() => setIsListExpanded(true)}
                       accessibilityRole="button"
                       accessibilityLabel="展开备选事项清单"
-                      className="rounded-xl border border-border/50 bg-surface/40 p-3.5 dark:border-border-dark/50 dark:bg-surface-dark/40"
+                      className="rounded-2xl border border-dashed border-border bg-surface/50 p-3.5 transition-colors hover:bg-surface dark:border-border-dark dark:bg-surface-dark/40"
                     >
                       <Text className="text-center font-sans text-xs text-muted dark:text-muted-dark">
                         已折叠 {alternativeEntries.length} 项备选事项 · 点击展开查看完整列表
@@ -1356,21 +1505,30 @@ export default function NowScreen() {
                   action is eligible: a window/prerequisite-hidden next
                   action is editable from this list (issue #98). */}
               {eligible.length > 0 && data.filtered.length > 0 ? (
-                <Card className="gap-1 p-4">
+                <Card variant="subtle" className="gap-1 p-4">
                   <FilteredActions entries={data.filtered} onEdit={handleEdit} />
                 </Card>
               ) : null}
             </>
           )}
 
-          {/* Habit Section */}
-          {habitRows !== null ? (
-            <TodayHabitSection
-              habits={habits}
-              todayDone={todayDone}
-              todayRowsCount={todayRows.length}
-              onCatchUpHabit={handleCatchUpHabit}
-            />
+          {/* Habit Section — mobile and tablet stay single-column. */}
+          {!showRail ? habitSection : null}
+          </View>
+
+          {/* Desktop right rail — the third column on a wide window. */}
+          {showRail ? (
+            <View className="w-56 shrink-0 gap-3.5">
+              {eligible.length > 0 ? (
+                <DesktopStatsCard
+                  eligibleCount={eligible.length}
+                  totalCount={totalCount}
+                  totalEst={totalEst}
+                />
+              ) : null}
+              {error === null && data !== null ? entries : null}
+              {habitSection}
+            </View>
           ) : null}
         </View>
         </View>

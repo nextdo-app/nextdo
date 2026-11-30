@@ -41,7 +41,6 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button, Card, ProgressBar, Tag, cn, colors } from '@nextdo/ui';
 import { DateTimePicker } from '@/components/datetime-picker';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { goBack } from '@/lib/go-back';
 import { useAppTheme } from '@/lib/theme';
 import {
@@ -63,6 +62,7 @@ import { errorMessage } from '@/lib/error-messages';
 import { maybeRequestNotificationPermission } from '@/lib/reminders/permission';
 import { formatDueLabel, formatLocalDate, formatLocalDateTime } from '@/lib/format';
 import { formatDateTimeValue } from '@/lib/datetime-field';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 import {
   buildDoNowSubmission,
   buildFormSubmission,
@@ -489,8 +489,7 @@ export function WizardBody({
   // the inbox tab, reclarify from now / the daily review — now is the home
   // of the re-clarified action.
   const backFallback = mode === 'clarify' ? '/(tabs)/inbox' : '/(tabs)/now';
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const topPadding = useScreenTopPadding();
 
   const canGoBack = state.step === 'preview' || (state.history !== undefined && state.history.length > 0);
   function handleBack() {
@@ -514,7 +513,7 @@ export function WizardBody({
       {/* 1. header row: unified back button + step navigation on left, status tag on right */}
       <View className="mb-3.5 flex-row items-center justify-between">
         <View className="flex-row items-center gap-2">
-          <Button label="← 返回" variant="ghost" onPress={() => goBack(backFallback)} />
+          <Button label="← 返回" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack(backFallback)} />
           {canGoBack ? (
             <Button
               label="← 上一步"

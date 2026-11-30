@@ -106,7 +106,7 @@ export function QuickCaptureModal({
         {/* Modal Card: Bottom sheet on mobile (ergonomic thumb zone), compact centered dialog on desktop */}
         <View
           style={{ paddingBottom: bottomPadding }}
-          className="relative z-10 w-full rounded-t-3xl border-t border-border/80 bg-surface p-5 pt-3 shadow-2xl dark:border-border-dark dark:bg-surface-dark md:max-w-md md:rounded-2xl md:border md:p-6"
+          className="relative z-10 w-full rounded-t-3xl border-t border-border/80 bg-surface p-5 pt-3 shadow-2xl dark:border-border-dark dark:bg-surface-dark md:max-w-lg md:rounded-2xl md:border md:p-6"
         >
           {/* Mobile top drag handle indicator */}
           <View className="mx-auto mb-3.5 h-1.5 w-12 rounded-full bg-border/80 dark:bg-border-dark md:hidden" />
@@ -124,7 +124,7 @@ export function QuickCaptureModal({
               accessibilityRole="button"
               accessibilityLabel="关闭速记弹窗"
               onPress={handleClose}
-              className="h-7 w-7 items-center justify-center rounded-full bg-surface-container/60 active:scale-95 dark:bg-surface-container-dark/60"
+              className="h-8 w-8 items-center justify-center rounded-full bg-subtle transition-colors hover:bg-border/60 active:bg-border/60 dark:bg-surface-container-dark dark:hover:bg-border-dark"
             >
               <Ionicons name="close" size={16} color={isDark ? colors.mutedDark : colors.muted} />
             </Pressable>
@@ -133,7 +133,7 @@ export function QuickCaptureModal({
           <TextInput
             autoFocus
             multiline
-            className="mb-3.5 min-h-[88px] rounded-xl border border-border/80 bg-canvas p-3 text-base text-ink placeholder:text-muted focus:border-accent dark:border-border-dark dark:bg-canvas-dark dark:text-ink-dark dark:placeholder:text-muted-dark md:min-h-[96px] md:rounded-2xl md:p-3.5"
+            className="mb-3.5 min-h-[88px] rounded-xl border border-border bg-canvas p-3.5 font-sans text-base text-ink placeholder:text-faint focus:border-accent dark:border-border-dark dark:bg-canvas-dark dark:text-ink-dark dark:placeholder:text-faint-dark dark:focus:border-accent-dark md:min-h-[104px]"
             placeholder="记下任何事…（Enter 快速保存）"
             value={draft}
             onChangeText={setDraft}

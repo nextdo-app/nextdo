@@ -12,7 +12,6 @@
  */
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { Button, Card, EmptyState, Tag, cn } from '@nextdo/ui';
 import { FormField } from '@/components/form-field';
 import { DateTimePicker } from '@/components/datetime-picker';
@@ -23,6 +22,7 @@ import { formatLocalDate, formatLocalDateTime } from '@/lib/format';
 import { formatDateTimeValue } from '@/lib/datetime-field';
 import { localDateTimeKey, localDateTimeToIso } from '@/lib/clarify-flow';
 import { goBack } from '@/lib/go-back';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 import { isDateOnlyDeadline, type WaitingForItem } from '@nextdo/core';
 
 const INPUT_CLASS =
@@ -372,8 +372,7 @@ function WaitingForm({
 
 export default function WaitingScreen() {
   const { data, error, add, update, trash, submitting, mutationError } = useWaitingForItems();
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const topPadding = useScreenTopPadding();
   const now = useAppClock();
   const items = data ?? [];
 
@@ -383,9 +382,9 @@ export default function WaitingScreen() {
       contentContainerStyle={{ paddingTop: topPadding, paddingHorizontal: 16, paddingBottom: 40 }}
       keyboardShouldPersistTaps="handled"
     >
-      <View className="w-full max-w-4xl mx-auto flex-1">
+      <View className="mx-auto w-full max-w-3xl flex-1">
       <View className="mb-2 flex-row items-center justify-between">
-        <Button label="← 收件箱" variant="ghost" onPress={() => goBack('/(tabs)/inbox')} />
+        <Button label="← 收件箱" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/inbox')} />
       </View>
 
       <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">

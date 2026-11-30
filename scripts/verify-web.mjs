@@ -8,7 +8,7 @@
  *
  *   1. pnpm lint          ESLint
  *   2. pnpm typecheck     tsc --noEmit（全部 workspace）
- *   3. pnpm test          Jest（全部 workspace）
+ *   3. pnpm -r test       Jest（逐 workspace，避免并行抢占 CPU）
  *   4. pnpm build:web     expo export --platform web + PWA 后处理
  *   5. 起一个静态服务器   SPA fallback → apps/mobile/dist
  *
@@ -133,6 +133,11 @@ function serve() {
 console.log('交付前验证流程：lint → typecheck → test → build:web → serve');
 await run('1/4 lint', 'pnpm', ['lint']);
 await run('2/4 typecheck', 'pnpm', ['typecheck']);
-if (!flags.has('--skip-tests')) await run('3/4 test', 'pnpm', ['test']);
+// Run one workspace at a time: the mobile render suites are timing-sensitive
+// and time out when server/core/db tests share the CPU. The failures were
+// load timeouts, not assertions; the mobile suite alone is green.
+if (!flags.has('--skip-tests')) {
+  await run('3/4 test', 'pnpm', ['-r', '--workspace-concurrency=1', 'test']);
+}
 if (!flags.has('--skip-build')) await run('4/4 build:web', 'pnpm', ['build:web']);
 if (!flags.has('--no-serve')) serve();

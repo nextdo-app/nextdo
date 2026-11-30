@@ -52,7 +52,7 @@ export const ActionMenuModal = memo(function ActionMenuModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View className="flex-1 justify-end bg-black/45 dark:bg-black/60">
+      <View className="flex-1 justify-end bg-black/45 dark:bg-black/60 md:justify-center">
         <Pressable
           testID="action-menu-backdrop"
           accessibilityRole="button"
@@ -64,7 +64,7 @@ export const ActionMenuModal = memo(function ActionMenuModal({
           aria-modal={true}
           accessibilityLabel={`行动操作：${actionTitle}`}
           style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-          className="w-full max-w-lg self-center rounded-t-3xl border-t border-border/80 bg-surface px-5 pt-4 shadow-xl dark:border-border-dark/80 dark:bg-surface-dark"
+          className="w-full max-w-lg self-center rounded-t-3xl border-t border-border/80 bg-surface px-5 pt-4 shadow-xl dark:border-border-dark/80 dark:bg-surface-dark md:rounded-2xl md:border md:pb-5"
         >
           {/* Header handle & Title */}
           <View className="mb-3 items-center">

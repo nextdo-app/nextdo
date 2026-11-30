@@ -21,12 +21,12 @@ import { useMemo, useState } from 'react';
 import { FlatList, Text, TextInput, View } from 'react-native';
 import { Button, Card, EmptyState, MarkdownNote, Tag } from '@nextdo/ui';
 import type { ReferenceItem } from '@nextdo/core';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { useReferenceItems, type ReferenceItemPatch } from '@/hooks/use-reference-items';
 import { errorMessage } from '@/lib/error-messages';
 import { goBack } from '@/lib/go-back';
 import { openExternalUrl } from '@/lib/app-update';
 import { parseReferenceUrl } from '@/lib/reference-url';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 
 const INPUT_CLASS =
   'rounded-xl border border-border/80 bg-surface px-3.5 py-3 text-base text-ink placeholder:text-muted shadow-2xs focus:border-accent dark:border-border-dark dark:bg-surface-dark dark:text-ink-dark dark:placeholder:text-muted-dark';
@@ -214,7 +214,7 @@ function ReferenceCard({
           <Button
             size="sm"
             label="删除"
-            variant="ghost"
+            variant="quiet"
             accessibilityLabel={`删除资料：${item.title}`}
             onPress={() => setArmed(true)}
           />
@@ -226,8 +226,7 @@ function ReferenceCard({
 
 export default function ReferencesScreen() {
   const { data, error, isLoading, update, trash, mutationError } = useReferenceItems();
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const topPadding = useScreenTopPadding();
   const [query, setQuery] = useState('');
   const message = error ?? mutationError;
 
@@ -246,9 +245,9 @@ export default function ReferencesScreen() {
       style={{ paddingTop: topPadding }}
       className="flex-1 bg-canvas px-4 pb-4 dark:bg-canvas-dark"
     >
-      <View className="mx-auto w-full max-w-4xl flex-1">
+      <View className="mx-auto w-full max-w-3xl flex-1">
         <View className="mb-2 flex-row items-center justify-between">
-          <Button label="← 现在" variant="ghost" onPress={() => goBack('/(tabs)/now')} />
+          <Button label="← 现在" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/now')} />
         </View>
 
         <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">

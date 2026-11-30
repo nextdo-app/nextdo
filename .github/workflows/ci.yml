@@ -68,7 +68,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Run Tests
-        run: pnpm test
+        # One workspace at a time: the mobile render suites are timing-sensitive
+        # and starve when the other workspaces' Jest runs share the runner.
+        run: pnpm -r --workspace-concurrency=1 test
 
   quality-gate:
     name: Quality Gate

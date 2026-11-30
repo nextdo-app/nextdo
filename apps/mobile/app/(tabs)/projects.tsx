@@ -19,9 +19,9 @@
  */
 import { useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { router } from 'expo-router';
-import { Button, Card, EmptyState, ProgressBar, Tag, ValueChips, cn } from '@nextdo/ui';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Button, Card, EmptyState, ProgressBar, Tag, ValueChips, cn, colors } from '@nextdo/ui';
 import type { ProjectCard } from '@nextdo/db';
 import type { Value } from '@nextdo/core';
 import { useProjectCards, isProjectStalled } from '@/hooks/use-project-cards';
@@ -34,11 +34,14 @@ import { PickerField } from '@/components/picker-field';
 import { localDateTimeToIso } from '@/lib/clarify-flow';
 import { formatDateTimeValue } from '@/lib/datetime-field';
 import { errorMessage } from '@/lib/error-messages';
+import { useAppTheme } from '@/lib/theme';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
+import { ScreenHeader } from '@/components/screen-header';
 
 type FilterKind = 'active' | 'no-next' | 'archived';
 
 const INPUT_CLASS =
-  'rounded-xl border border-border/80 bg-surface px-3.5 py-3 text-base text-ink placeholder:text-muted shadow-2xs focus:border-accent dark:border-border-dark dark:bg-surface-dark dark:text-ink-dark dark:placeholder:text-muted-dark';
+  'rounded-lg border border-border bg-surface px-3.5 py-2.5 font-sans text-[15px] text-ink placeholder:text-faint focus:border-accent dark:border-border-dark dark:bg-surface-dark dark:text-ink-dark dark:placeholder:text-faint-dark dark:focus:border-accent-dark';
 
 /** The inline new-project form (title + outcome + value 1–5 + optional
  *  deadline). Project only — no context field (contexts belong to
@@ -71,8 +74,8 @@ function NewProjectForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <Card className="gap-3.5 p-4 rounded-2xl border-border/70 bg-surface dark:border-border-dark/70 dark:bg-surface-dark shadow-2xs">
-      <Text className="font-sans text-sm font-semibold text-muted dark:text-muted-dark">新项目</Text>
+    <Card className="gap-4 p-5">
+      <Text className="font-display text-base font-bold text-ink dark:text-ink-dark">新项目</Text>
       <FormField label="项目标题">
         <TextInput
           className={INPUT_CLASS}
@@ -138,16 +141,18 @@ function FilterChip({
       hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
       onPress={onPress}
       className={cn(
-        'h-8 flex-row items-center rounded-xl px-3.5 transition-colors active:scale-95',
+        'h-8 flex-row items-center rounded-lg px-3.5 transition-colors',
         active
-          ? 'bg-ink shadow-2xs dark:bg-ink-dark'
-          : 'border border-border/80 bg-surface active:bg-surface-container dark:border-border-dark dark:bg-surface-dark dark:active:bg-surface-container-dark',
+          ? 'bg-surface shadow-xs dark:bg-surface-container-dark'
+          : 'hover:bg-surface/60 active:bg-surface/80 dark:hover:bg-surface-dark/70',
       )}
     >
       <Text
         className={cn(
-          'font-sans text-xs font-semibold',
-          active ? 'text-canvas dark:text-canvas-dark' : 'text-ink dark:text-ink-dark',
+          'font-sans text-[13px]',
+          active
+            ? 'font-semibold text-ink dark:text-ink-dark'
+            : 'font-medium text-muted dark:text-muted-dark',
         )}
       >
         {label} {count}
@@ -156,9 +161,11 @@ function FilterChip({
   );
 }
 
-/** One project card (design §4.2): status dot + title + deadline chip,
- *  the progress bar, the current next-action sub-card, and the warning
- *  zone (missing-next wins; else the stall tag). */
+/** One project card (design §4.2): status dot + title + deadline chips,
+ *  the progress bar, the current next-action block, and the warning zone
+ *  (missing-next wins; else the stall tag). The whole card is the one
+ *  button — the 澄清下一步 hint inside the warning is a visual cue for the
+ *  same navigation, not a nested button. */
 function ProjectCardRow({
   card,
   now,
@@ -166,6 +173,7 @@ function ProjectCardRow({
   card: ProjectCard;
   now: Date;
 }) {
+  const { isDark } = useAppTheme();
   const total = card.openCount + card.completedCount;
   const missingNext = card.status === 'active' && card.openCount === 0;
 
@@ -175,14 +183,17 @@ function ProjectCardRow({
       accessibilityLabel={`打开项目：${card.title}`}
       onPress={() => router.push(`/projects/${card.id}`)}
     >
-      <Card className="gap-3 p-4 rounded-2xl border-border/70 bg-surface dark:border-border-dark/70 dark:bg-surface-dark shadow-2xs">
+      <Card
+        variant="outlined"
+        className="gap-3.5 p-4 shadow-2xs transition-colors hover:border-accent/30 dark:hover:border-accent-dark/40 md:p-5"
+      >
         <View className="flex-row items-center gap-2.5">
           <View
             className={cn(
-              'h-2.5 w-2.5 shrink-0 rounded-full',
+              'h-2 w-2 shrink-0 rounded-full',
               card.status === 'active'
                 ? 'bg-accent dark:bg-accent-dark'
-                : 'bg-muted dark:bg-muted-dark',
+                : 'bg-faint dark:bg-faint-dark',
             )}
           />
           <Text
@@ -200,49 +211,53 @@ function ProjectCardRow({
           <DeadlineChip deadline={card.earliestOpenDeadline} now={now} />
         </View>
 
-        <View className="flex-row items-center gap-2.5">
+        <View className="flex-row items-center gap-3">
           <ProgressBar
             value={total > 0 ? card.completedCount / total : 0}
             className="flex-1"
           />
-          <Text className="font-sans text-xs text-muted dark:text-muted-dark">
+          <Text className="font-sans text-xs tabular-nums text-muted dark:text-muted-dark">
             {card.completedCount}/{total} 行动
           </Text>
         </View>
 
         {card.nextAction !== null ? (
-          <View className="rounded-xl border border-accent/20 bg-accent/5 p-3 dark:border-accent-dark/25 dark:bg-accent-dark/10">
+          <View className="gap-1 rounded-xl bg-subtle px-3.5 py-3 dark:bg-subtle-dark">
             <View className="flex-row items-center justify-between gap-2">
-              <Text className="font-sans text-xs font-semibold text-accent dark:text-accent-dark">
+              <Text className="font-sans text-[11px] font-semibold text-accent dark:text-accent-dark">
                 ▶ 当前下一步行动
               </Text>
               <DeadlineChip deadline={card.nextAction.deadline} now={now} />
             </View>
-            <Text className="mt-1 font-sans text-sm font-medium leading-snug text-ink dark:text-ink-dark" numberOfLines={2}>
+            <Text className="font-sans text-sm font-medium leading-snug text-ink dark:text-ink-dark" numberOfLines={2}>
               {card.nextAction.title}
             </Text>
           </View>
         ) : null}
 
         {missingNext ? (
-          <View className="gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 dark:border-warning-dark/40 dark:bg-warning-dark/10">
-            <Text className="font-sans text-xs font-semibold text-warning dark:text-warning-dark">
-              ⚠ 缺少下一步 · 项目处于停滞风险
-            </Text>
-            <Text className="font-sans text-xs text-muted dark:text-muted-dark">
-              没有进行中的行动 — 去项目详情加一条明确的下一步。
-            </Text>
-            <View>
-              <Button
-                size="sm"
-                label="澄清下一步"
-                variant="secondary"
-                onPress={() => router.push(`/projects/${card.id}`)}
+          <View className="flex-row items-center gap-3 rounded-xl border border-warning/25 bg-tag-earth-3-bg px-3.5 py-3 dark:border-warning-dark/30 dark:bg-warning-dark/10">
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text className="font-sans text-xs font-semibold text-warning dark:text-warning-dark">
+                ⚠ 缺少下一步 · 项目处于停滞风险
+              </Text>
+              <Text className="font-sans text-xs leading-5 text-muted dark:text-muted-dark">
+                没有进行中的行动 — 去项目详情加一条明确的下一步。
+              </Text>
+            </View>
+            <View className="h-8 shrink-0 flex-row items-center gap-0.5 rounded-lg border border-border bg-surface pl-3 pr-2 dark:border-border-dark dark:bg-surface-dark">
+              <Text className="font-sans text-xs font-semibold text-ink dark:text-ink-dark">
+                澄清下一步
+              </Text>
+              <Ionicons
+                name="chevron-forward"
+                size={13}
+                color={isDark ? colors.mutedDark : colors.muted}
               />
             </View>
           </View>
         ) : isProjectStalled(card, now) ? (
-          <Tag label="14 天无进展" tone="neutral" />
+          <Tag label="14 天无进展" tone="neutral" className="self-start" />
         ) : null}
       </Card>
     </Pressable>
@@ -254,8 +269,7 @@ export default function ProjectsScreen() {
   const now = useAppClock();
   const [showForm, setShowForm] = useState(false);
   const [filter, setFilter] = useState<FilterKind>('active');
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const topPadding = useScreenTopPadding();
   const activeCards = cards.filter((card) => card.status === 'active');
   const noNextCards = activeCards.filter((card) => card.openCount === 0);
   const archivedCards = cards.filter((card) => card.status !== 'active');
@@ -290,49 +304,47 @@ export default function ProjectsScreen() {
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={{ paddingTop: topPadding }}
-      className="flex-1 w-full bg-canvas px-4 pb-4 dark:bg-canvas-dark"
+      className="w-full flex-1 bg-canvas px-4 dark:bg-canvas-dark lg:px-8"
     >
-      <View className="flex-1 w-full max-w-4xl mx-auto">
+      <View className="mx-auto w-full max-w-3xl flex-1">
       {/* Header block (design §4.2) */}
-      <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">
-        项目
-      </Text>
-      <View className="mt-1 flex-row items-end gap-2">
-        <Text className="flex-1 font-sans text-sm leading-5 text-muted dark:text-muted-dark">
-          需要多个行动才能完成的具体结果。每个进行中的项目都应有一个明确的下一步。
-        </Text>
-        <Tag label={`${activeCards.length} 进行中`} tone="accent" />
-      </View>
+      <ScreenHeader
+        title="项目"
+        subtitle="需要多个行动才能完成的具体结果。每个进行中的项目都应有一个明确的下一步。"
+        right={<Tag label={`${activeCards.length} 进行中`} tone="accent" />}
+      />
 
-      {/* Filter chips (counts derived live from the watch rows) */}
-      <View className="mt-3.5 flex-row gap-2">
-        {(['active', 'no-next', 'archived'] as const).map((kind) => (
-          <FilterChip
-            key={kind}
-            label={filterMeta[kind].label}
-            count={filterMeta[kind].count}
-            active={filter === kind}
-            onPress={() => setFilter(kind)}
+      {/* Filter segments (counts derived live from the watch rows) + the
+          new-project entry; the entry wraps under the segments on phones. */}
+      <View className="flex-row flex-wrap items-center justify-between gap-3">
+        <View className="flex-row items-center gap-1 rounded-xl border border-border/60 bg-subtle p-1 dark:border-border-dark/60 dark:bg-subtle-dark">
+          {(['active', 'no-next', 'archived'] as const).map((kind) => (
+            <FilterChip
+              key={kind}
+              label={filterMeta[kind].label}
+              count={filterMeta[kind].count}
+              active={filter === kind}
+              onPress={() => setFilter(kind)}
+            />
+          ))}
+        </View>
+        {showForm ? null : (
+          <Button
+            label="＋ 新建项目（明确具体成果）"
+            variant="tinted"
+            className="w-full md:w-auto"
+            onPress={() => setShowForm(true)}
           />
-        ))}
+        )}
       </View>
 
       {showForm ? (
-        <View className="mt-3">
+        <View className="mt-4">
           <NewProjectForm onDone={() => setShowForm(false)} />
         </View>
-      ) : (
-        <View className="mt-3">
-          <Button
-            label="＋ 新建项目（明确具体成果）"
-            variant="secondary"
-            className="w-full"
-            onPress={() => setShowForm(true)}
-          />
-        </View>
-      )}
+      ) : null}
 
-      <View className="mt-3 flex-1">
+      <View className="mt-4 flex-1">
         {error !== null ? (
           <EmptyState title="加载项目失败" hint={errorMessage(error)} />
         ) : visible.length === 0 ? (
@@ -341,7 +353,7 @@ export default function ProjectsScreen() {
           <FlatList
             data={visible}
             keyExtractor={(item) => item.id}
-            contentContainerClassName="gap-2.5"
+            contentContainerClassName="gap-3 pb-8"
             renderItem={({ item }) => (
               <ProjectCardRow card={item} now={now} />
             )}

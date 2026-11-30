@@ -29,7 +29,7 @@ const BG_CLASSES: Record<TagTone, string> = {
 };
 
 const TEXT_CLASSES: Record<TagTone, string> = {
-  neutral: 'text-muted dark:text-ink-dark font-medium',
+  neutral: 'text-muted dark:text-muted-dark font-medium',
   accent: 'text-accent dark:text-accent-dark font-medium',
   warning: 'text-tag-earth-3-text dark:text-warning-dark font-medium',
   danger: 'text-danger font-medium',
@@ -46,12 +46,12 @@ export function Tag({ label, tone = 'neutral', dot = false, count, className }: 
       )}
     >
       {dot ? <View className="h-1.5 w-1.5 rounded-full bg-accent dark:bg-accent-dark" /> : null}
-      <Text className={cn('text-[11px] leading-tight', TEXT_CLASSES[tone])} numberOfLines={1}>
+      <Text className={cn('font-sans text-[11px] leading-tight', TEXT_CLASSES[tone])} numberOfLines={1}>
         {label}
       </Text>
       {count !== undefined ? (
         <View className="min-h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 dark:bg-accent-dark">
-          <Text className="text-[10px] font-bold text-on-accent dark:text-on-accent-dark">{count}</Text>
+          <Text className="font-sans text-[10px] font-bold text-on-accent dark:text-on-accent-dark">{count}</Text>
         </View>
       ) : null}
     </View>

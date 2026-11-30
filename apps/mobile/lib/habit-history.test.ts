@@ -1,5 +1,5 @@
 import { localDateKey, toIso, type Habit, type HabitDay } from '@nextdo/core';
-import { habitHistory } from './habit-history';
+import { formatHabitDate, habitHistory } from './habit-history';
 
 const now = new Date(2026, 0, 5, 12); // Monday, across the year boundary.
 const habit: Habit = {
@@ -52,4 +52,11 @@ it.each(['completed', 'broken'] as const)('keeps %s histories read-only and reta
   expect(result.yesterday).toBeNull();
   expect(result.grid.some((cell) => cell.status === 'catchup')).toBe(false);
   expect(result.doneCount).toBe(1);
+});
+
+it('formats canonical and hyphenated habit dates without garbling unknown values', () => {
+  expect(formatHabitDate('20260101')).toBe('2026-01-01');
+  expect(formatHabitDate('2026-1-1')).toBe('2026-01-01');
+  expect(formatHabitDate('2026-01-01T12:00:00.000Z')).toBe('2026-01-01');
+  expect(formatHabitDate('junk')).toBe('junk');
 });

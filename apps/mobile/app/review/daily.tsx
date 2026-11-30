@@ -1,7 +1,6 @@
 /** Daily snapshot and decisions; submission commits all changes and the record together. */
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { router, useFocusEffect } from 'expo-router';
 import { Button, Card, Tag } from '@nextdo/ui';
 import { errorMessage as errorCopy } from '@/lib/error-messages';
@@ -13,6 +12,7 @@ import { useAppClock } from '@/hooks/use-app-clock';
 import { formatLocalDateTime } from '@/lib/format';
 import { KIND_LABELS } from '@/lib/kind-labels';
 import { localDayAt, tomorrowAt } from '@/lib/review-dates';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 import type { DailyReviewAnswers } from '@nextdo/core';
 
 /** The per-row answer (single choice — pressing one clears the others). */
@@ -53,8 +53,7 @@ export default function DailyReviewScreen() {
   const now = useAppClock();
   const { submit: submitReview, error: recordError, submitting } = useSubmitReview();
   useFocusEffect(useCallback(() => { reload(); }, [reload]));
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const topPadding = useScreenTopPadding();
   const [choices, setChoices] = useState<Record<string, RowChoice>>({});
   const [datePickerId, setDatePickerId] = useState<string | null>(null);
   const [dateHints, setDateHints] = useState<Record<string, string | null>>({});
@@ -88,7 +87,7 @@ export default function DailyReviewScreen() {
         <Card>
           <Text className="text-danger">加载回顾数据失败：{errorCopy(error)}</Text>
           <Button label="重试加载" onPress={reload} />
-          <Button label="← 回顾" variant="ghost" onPress={() => goBack('/(tabs)/review')} />
+          <Button label="← 回顾" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/review')} />
         </Card>
       </View>
     );
@@ -98,7 +97,7 @@ export default function DailyReviewScreen() {
     return (
       <View className="flex-1 items-center justify-center bg-canvas p-4 dark:bg-canvas-dark">
         <Text className="text-base text-muted dark:text-muted-dark">加载中…</Text>
-        <Button label="← 回顾" variant="ghost" onPress={() => goBack('/(tabs)/review')} />
+        <Button label="← 回顾" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/review')} />
       </View>
     );
   }
@@ -179,11 +178,15 @@ export default function DailyReviewScreen() {
       style={{ paddingTop: topPadding }}
       className="flex-1 bg-canvas px-4 pb-4 dark:bg-canvas-dark"
     >
-      <ScrollView className="flex-1" contentContainerClassName="gap-4">
-        <View className="flex-row items-center justify-between">
-          <Button label="← 回顾" variant="ghost" onPress={() => goBack('/(tabs)/review')} />
-          <Text className="text-xl font-semibold text-ink dark:text-ink-dark">今日回顾</Text>
-          <View />
+      <ScrollView className="flex-1" contentContainerClassName="mx-auto w-full max-w-3xl gap-4 pb-10">
+        <View className="items-start gap-1">
+          <Button label="← 回顾" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/review')} />
+          <Text
+            accessibilityRole="header"
+            className="font-display text-[28px] font-bold leading-9 tracking-tight text-ink dark:text-ink-dark"
+          >
+            今日回顾
+          </Text>
         </View>
 
         {/* 快照（只读） */}
@@ -207,7 +210,7 @@ export default function DailyReviewScreen() {
             <View className="gap-1">
               <Text className="text-xs font-medium text-muted dark:text-muted-dark">缺少行动的项目</Text>
               {uncoveredProjects.map((project) => (
-                <Button key={project.id} label={`打开项目：${project.title}`} variant="ghost" onPress={() => router.push(`/projects/${project.id}`)} />
+                <Button key={project.id} label={`打开项目：${project.title}`} variant="ghost" size="sm" className="-ml-3 self-start" onPress={() => router.push(`/projects/${project.id}`)} />
               ))}
             </View>
           ) : null}

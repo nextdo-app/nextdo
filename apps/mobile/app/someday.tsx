@@ -12,10 +12,10 @@ import { useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 import { Button, Card, EmptyState, MarkdownNote } from '@nextdo/ui';
 import type { SomedayMaybeItem } from '@nextdo/core';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { useSomedayItems } from '@/hooks/use-someday-items';
 import { errorMessage } from '@/lib/error-messages';
 import { goBack } from '@/lib/go-back';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 
 /** One parked item; 删除 arms first, then confirms. */
 function SomedayRow({
@@ -49,7 +49,7 @@ function SomedayRow({
             }}
           />
         ) : (
-          <Button size="sm" label="删除" variant="ghost" onPress={() => setArmed(true)} />
+          <Button size="sm" label="删除" variant="quiet" onPress={() => setArmed(true)} />
         )}
       </View>
     </Card>
@@ -58,8 +58,7 @@ function SomedayRow({
 
 export default function SomedayScreen() {
   const { data, error, trash, mutationError } = useSomedayItems();
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const topPadding = useScreenTopPadding();
   const message = error ?? mutationError;
 
   return (
@@ -67,9 +66,9 @@ export default function SomedayScreen() {
       style={{ paddingTop: topPadding }}
       className="flex-1 bg-canvas px-4 pb-4 dark:bg-canvas-dark"
     >
-      <View className="w-full max-w-4xl mx-auto flex-1">
+      <View className="mx-auto w-full max-w-3xl flex-1">
         <View className="mb-2 flex-row items-center justify-between">
-          <Button label="← 收件箱" variant="ghost" onPress={() => goBack('/(tabs)/inbox')} />
+          <Button label="← 收件箱" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/inbox')} />
         </View>
 
         <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">

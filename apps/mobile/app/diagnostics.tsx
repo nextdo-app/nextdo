@@ -21,6 +21,7 @@ import type { LogEntry } from '@nextdo/core';
 import { Button, Card, cn } from '@nextdo/ui';
 import { useAppTheme } from '@/lib/theme';
 import { useAppInsets } from '@/lib/use-app-insets';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 import { goBack } from '@/lib/go-back';
 import {
   clearAllDiagnosticLogs,
@@ -90,6 +91,7 @@ function IssueRow({ entry }: { entry: LogEntry }) {
 
 export default function DiagnosticsScreen() {
   const insets = useAppInsets();
+  const topPadding = useScreenTopPadding();
   const { isDark } = useAppTheme();
   const environment = useMemo(
     () => collectDiagnosticEnvironment(isDark ? 'dark' : 'light'),
@@ -155,13 +157,13 @@ export default function DiagnosticsScreen() {
     <ScrollView
       className="flex-1 bg-canvas dark:bg-canvas-dark"
       contentContainerStyle={{
-        paddingTop: Math.max(insets.top, 16),
+        paddingTop: topPadding,
         paddingBottom: Math.max(insets.bottom, 24),
       }}
     >
-      <View className="mx-auto w-full max-w-4xl px-4">
+      <View className="mx-auto w-full max-w-3xl px-4">
         <View className="mb-2 flex-row items-center justify-between">
-          <Button label="← 设置" variant="ghost" onPress={() => goBack('/(tabs)/settings')} />
+          <Button label="← 设置" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/settings')} />
         </View>
 
         <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">

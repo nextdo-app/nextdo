@@ -29,9 +29,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Button, Card, EmptyState, Tag, colors } from '@nextdo/ui';
+import { Button, Card, EmptyState, Tag, cn, colors } from '@nextdo/ui';
 import { useInboxItems } from '@/hooks/use-inbox-items';
 import { useAddInboxItem } from '@/hooks/use-add-inbox-item';
 import { useCompleteInboxItem } from '@/hooks/use-complete-inbox-item';
@@ -46,59 +45,104 @@ import { clarifyHrefWithSchedule } from '@/lib/capture-link';
 import { QuickCaptureModal } from '@/components/quick-capture-modal';
 import { CaptureSchedulePreview } from '@/components/capture-schedule-preview';
 import { useAppTheme } from '@/lib/theme';
+import { useIsDesktop } from '@/lib/use-is-desktop';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
+import { ScreenHeader } from '@/components/screen-header';
 import type { CaptureSchedule, InboxItem } from '@nextdo/core';
 
+/** Borderless capture field: the card around it is the field (DESIGN.md
+ *  §Quick-Add Canvas Field). */
 const INPUT_CLASS =
-  'rounded-xl border border-border/80 bg-surface px-3.5 py-3 text-base text-ink placeholder:text-muted shadow-2xs focus:border-accent dark:border-border-dark dark:bg-surface-dark dark:text-ink-dark dark:placeholder:text-muted-dark';
+  'min-h-[56px] px-4 pb-3 pt-4 font-sans text-base text-ink placeholder:text-faint dark:text-ink-dark dark:placeholder:text-faint-dark';
 
 /** Captures older than this get the warning "优先澄清" meta (design §2). */
 const PRIORITY_AFTER_MS = 24 * 60 * 60 * 1000;
 
+/** Neutral pill link to a sibling list (Someday / 等待事项). */
+const LIST_LINK_CHIP =
+  'h-8 flex-row items-center gap-1.5 rounded-full border border-border bg-surface px-3 transition-colors hover:bg-subtle active:bg-subtle dark:border-border-dark dark:bg-surface-dark dark:hover:bg-surface-container-dark';
+
+/** Hairline between two rows of the grouped panel (inset like the rows). */
+function RowSeparator() {
+  return (
+    <View className="border-x border-border/70 bg-surface dark:border-border-dark/70 dark:bg-surface-dark">
+      <View className="ml-9 mr-4 h-px bg-border/60 dark:bg-border-dark/60" />
+    </View>
+  );
+}
+
 /** One inbox row: tap the title → clarify; 完成 finishes the capture directly;
- *  废弃 arms, then trashes it (issue #106). */
+ *  废弃 arms, then trashes it (issue #106). Rows sit in one grouped panel:
+ *  the first/last row carry the panel's rounded edge, the rest a divider. */
 function InboxRow({
   item,
   now,
   onComplete,
   onTrash,
+  isFirst,
+  isLast,
 }: {
   item: InboxItem;
   now: Date;
   onComplete: (id: string) => void;
   onTrash: (id: string) => void;
+  isFirst: boolean;
+  isLast: boolean;
 }) {
   const [armed, setArmed] = useState(false);
+  const { isDark } = useAppTheme();
   const needsPriority =
     now.getTime() - new Date(item.capturedAt).getTime() > PRIORITY_AFTER_MS;
 
   return (
-    <Card variant="outlined" className="gap-2.5 p-4 rounded-2xl border-border/70 bg-surface dark:border-border-dark/70 dark:bg-surface-dark shadow-2xs">
+    <View
+      className={cn(
+        'gap-2.5 border-x border-border/70 bg-surface px-4 py-3.5 transition-colors hover:bg-subtle/40 dark:border-border-dark/70 dark:bg-surface-dark dark:hover:bg-surface-container-dark/30 md:flex-row md:items-center md:gap-4',
+        isFirst ? 'rounded-t-2xl border-t' : 'border-t-0',
+        isLast ? 'rounded-b-2xl border-b' : 'border-b-0',
+      )}
+    >
       <Pressable
-        className="flex-1"
+        className="min-w-0 flex-1 flex-row items-start gap-3"
         accessibilityRole="button"
         accessibilityLabel={`明晰：${item.title}`}
         onPress={() => router.push(`/clarify/${item.id}`)}
       >
-        <Text className="font-sans text-base font-medium leading-snug text-ink dark:text-ink-dark">
-          {item.title}
-        </Text>
-        <View className="mt-1 flex-row items-center gap-1.5">
-          <Text className="font-sans text-xs text-muted dark:text-muted-dark">
-            {formatRelativeTime(item.capturedAt, now)}
+        <View
+          className={cn(
+            'mt-[7px] h-2 w-2 rounded-full',
+            needsPriority ? 'bg-warning dark:bg-warning-dark' : 'bg-border dark:bg-border-dark',
+          )}
+        />
+        <View className="min-w-0 flex-1">
+          <Text className="font-sans text-[15px] font-medium leading-snug text-ink dark:text-ink-dark">
+            {item.title}
           </Text>
-          {needsPriority ? (
-            <Text className="font-sans text-xs font-semibold text-warning dark:text-warning-dark">
-              · 优先澄清
+          <View className="mt-1 flex-row items-center gap-1.5">
+            <Text className="font-sans text-xs text-faint dark:text-faint-dark">
+              {formatRelativeTime(item.capturedAt, now)}
             </Text>
-          ) : null}
+            {needsPriority ? (
+              <Text className="font-sans text-xs font-semibold text-warning dark:text-warning-dark">
+                · 优先澄清
+              </Text>
+            ) : null}
+          </View>
         </View>
       </Pressable>
-      <View className="flex-row items-center gap-2">
+      <View className="flex-row items-center gap-1 pl-5 md:pl-0">
         <Button
           size="sm"
           label="完成"
           accessibilityLabel={`完成：${item.title}`}
-          variant="primary"
+          variant="quiet"
+          leading={
+            <Ionicons
+              name="checkmark"
+              size={14}
+              color={isDark ? colors.mutedDark : colors.muted}
+            />
+          }
           onPress={() => onComplete(item.id)}
         />
         {armed ? (
@@ -117,20 +161,28 @@ function InboxRow({
             size="sm"
             label="废弃"
             accessibilityLabel={`废弃：${item.title}`}
-            variant="ghost"
+            variant="quiet"
+            leading={
+              <Ionicons
+                name="trash-outline"
+                size={13}
+                color={isDark ? colors.mutedDark : colors.muted}
+              />
+            }
             onPress={() => setArmed(true)}
           />
         )}
-        <View className="flex-1" />
+        <View className="flex-1 md:hidden" />
         <Button
           size="sm"
           label="处理 →"
           accessibilityLabel={`澄清：${item.title}`}
           variant="tinted"
+          className="md:ml-1"
           onPress={() => router.push(`/clarify/${item.id}`)}
         />
       </View>
-    </Card>
+    </View>
   );
 }
 
@@ -138,7 +190,7 @@ function GtdTipCard({ defaultExpanded = false }: { defaultExpanded?: boolean }) 
   const [open, setOpen] = useState(defaultExpanded);
   const { isDark } = useAppTheme();
   return (
-    <Card variant="subtle" className="mt-3.5 p-3.5 rounded-2xl border-border/60 bg-surface/60 dark:border-border-dark/60 dark:bg-surface-dark/60 shadow-2xs">
+    <Card variant="subtle" className="mt-4 p-3.5">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="展开或收起GTD澄清心法"
@@ -183,8 +235,15 @@ export default function InboxScreen() {
   const [saving, setSaving] = useState(false);
   const [showQuickCapture, setShowQuickCapture] = useState(true);
   const { schedule, setSchedule, clear, reset } = useCaptureSchedule(draft, now);
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const isDesktop = useIsDesktop();
+  const topPadding = useScreenTopPadding();
+
+  // The on-launch quick capture modal is a phone affordance. On desktop the
+  // inline capture card is already on screen, so the modal would only cover
+  // the page the user just opened.
+  useEffect(() => {
+    if (isDesktop) setShowQuickCapture(false);
+  }, [isDesktop]);
   // R1 handoff for the [记录并澄清] paths (modal + inline card) — close the
   // modal (if open) and open the Clarify wizard for the captured item. A
   // plain [记录] deliberately does NOT call this (issue #58). Issue #101:
@@ -237,19 +296,14 @@ export default function InboxScreen() {
   return (
     <View
       style={{ paddingTop: topPadding }}
-      className="flex-1 w-full bg-canvas px-4 pb-4 dark:bg-canvas-dark relative"
+      className="relative w-full flex-1 bg-canvas px-4 dark:bg-canvas-dark lg:px-8"
     >
-      <View className="flex-1 w-full max-w-4xl mx-auto">
+      <View className="mx-auto w-full max-w-3xl flex-1">
       {/* Header block (design §2) */}
-      <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">
-        清空大脑
-      </Text>
-      <Text className="mt-1 font-sans text-sm text-muted dark:text-muted-dark">
-        先记下来，不用现在想清楚。
-      </Text>
+      <ScreenHeader title="清空大脑" subtitle="先记下来，不用现在想清楚。" />
 
       {/* Capture card */}
-      <Card className="mt-4 gap-3 p-4 rounded-2xl border-border/70 bg-surface dark:border-border-dark/70 dark:bg-surface-dark shadow-2xs">
+      <Card className="overflow-hidden p-0">
         <TextInput
           className={INPUT_CLASS}
           value={draft}
@@ -259,26 +313,39 @@ export default function InboxScreen() {
           blurOnSubmit={false}
         />
         {schedule !== null ? (
-          <CaptureSchedulePreview
-            schedule={schedule}
-            now={now}
-            onChange={setSchedule}
-            onClear={clear}
-          />
+          <View className="px-4 pb-3">
+            <CaptureSchedulePreview
+              schedule={schedule}
+              now={now}
+              onChange={setSchedule}
+              onClear={clear}
+            />
+          </View>
         ) : null}
-        <View className="flex-row items-center gap-2.5">
-          <Text className="flex-1 font-sans text-xs text-muted dark:text-muted-dark">
+        <View className="flex-row items-center gap-2 border-t border-border/60 bg-subtle/60 px-4 py-2.5 dark:border-border-dark/60 dark:bg-subtle-dark/60">
+          <Ionicons
+            name="sparkles-outline"
+            size={13}
+            color={isDark ? colors.faintDark : colors.faint}
+          />
+          <Text
+            numberOfLines={2}
+            className="flex-1 font-sans text-xs text-muted dark:text-muted-dark"
+          >
             支持自然输入，待会儿逐个澄清
           </Text>
           <Button
             label="记录并澄清"
             variant="secondary"
+            size="sm"
             onPress={() => void capture('clarify')}
             disabled={draft.trim() === '' || saving}
           />
           <Button
             label="记录"
             variant="primary"
+            size="sm"
+            className="px-4"
             onPress={() => void capture('save')}
             disabled={draft.trim() === '' || saving}
           />
@@ -298,14 +365,21 @@ export default function InboxScreen() {
           {/* Count row. The two groups wrap on narrow screens: at 360px the
               pending count + 开始澄清 and the two capsules do not fit on one
               line, so the capsule group moves to its own row. */}
-          <View className="mb-3 mt-4 flex-row flex-wrap items-center justify-between gap-2">
-            <View className="flex-row flex-wrap items-center gap-2">
+          <View className="mb-3 mt-6 flex-row flex-wrap items-center justify-between gap-2">
+            <View className="flex-row flex-wrap items-center gap-2.5">
               <Tag label="待澄清" count={data.length} />
               {startClarifyId !== null ? (
                 <Button
                   label="开始澄清"
-                  variant="secondary"
+                  variant="ghost"
                   size="sm"
+                  leading={
+                    <Ionicons
+                      name="play-forward-outline"
+                      size={13}
+                      color={isDark ? colors.accentDark : colors.accent}
+                    />
+                  }
                   onPress={() => router.push(`/clarify/${startClarifyId}?batch=1`)}
                 />
               ) : null}
@@ -314,22 +388,22 @@ export default function InboxScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="查看 Someday/Maybe"
-                className="flex-row items-center gap-1 rounded-full border border-border/60 bg-surface/70 px-2.5 py-1 active:bg-surface-container dark:border-border-dark/60 dark:bg-surface-dark/70 dark:active:bg-surface-container-dark shadow-2xs"
+                className={LIST_LINK_CHIP}
                 onPress={() => router.push('/someday')}
               >
                 <Ionicons name="bookmark-outline" size={13} color={isDark ? colors.mutedDark : colors.muted} />
-                <Text className="font-sans text-xs font-medium text-muted dark:text-muted-dark">
+                <Text className="font-sans text-xs font-medium text-ink/80 dark:text-ink-dark/80">
                   Someday ({somedayItems.length}) →
                 </Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="查看等待事项"
-                className="flex-row items-center gap-1 rounded-full border border-border/60 bg-surface/70 px-2.5 py-1 active:bg-surface-container dark:border-border-dark/60 dark:bg-surface-dark/70 dark:active:bg-surface-container-dark shadow-2xs"
+                className={LIST_LINK_CHIP}
                 onPress={() => router.push('/waiting')}
               >
-                <Ionicons name="time-outline" size={13} color={isDark ? colors.accentDark : colors.accent} />
-                <Text className="font-sans text-xs font-medium text-accent dark:text-accent-dark">
+                <Ionicons name="hourglass-outline" size={13} color={isDark ? colors.mutedDark : colors.muted} />
+                <Text className="font-sans text-xs font-medium text-ink/80 dark:text-ink-dark/80">
                   等待事项 ({waitingItems.length}) →
                 </Text>
               </Pressable>
@@ -341,7 +415,14 @@ export default function InboxScreen() {
               <EmptyState
                 title="收件箱是空的"
                 hint="在上方输入并保存，这里会按捕获时间列出你记下的一切。"
-                className="flex-initial py-6"
+                icon={
+                  <Ionicons
+                    name="file-tray-outline"
+                    size={22}
+                    color={isDark ? colors.mutedDark : colors.muted}
+                  />
+                }
+                className="flex-initial py-8"
               />
               <GtdTipCard defaultExpanded />
             </View>
@@ -349,10 +430,13 @@ export default function InboxScreen() {
             <FlatList
               data={data}
               keyExtractor={(item) => item.id}
-              contentContainerClassName="gap-2.5 pb-20 md:pb-6"
-              renderItem={({ item }) => (
+              contentContainerClassName="pb-24 md:pb-8"
+              ItemSeparatorComponent={RowSeparator}
+              renderItem={({ item, index }) => (
                 <InboxRow
                   item={item}
+                  isFirst={index === 0}
+                  isLast={index === data.length - 1}
                   now={now}
                   onComplete={(id) => void complete(id)}
                   onTrash={(id) => void trash(id)}
@@ -371,13 +455,13 @@ export default function InboxScreen() {
         accessibilityRole="button"
         accessibilityLabel="快速记录"
         onPress={() => setShowQuickCapture(true)}
-        className="absolute bottom-6 right-5 h-13 w-13 items-center justify-center rounded-full bg-accent shadow-xl active:scale-95 dark:bg-accent-dark md:hidden z-10"
+        className="absolute bottom-6 right-5 items-center justify-center rounded-full bg-accent shadow-xl active:scale-95 dark:bg-accent-dark md:hidden z-10"
         style={{
           width: 52,
           height: 52,
           borderRadius: 26,
           elevation: 6,
-          shadowColor: '#000',
+          shadowColor: isDark ? colors.canvasDark : colors.ink,
           shadowOffset: { width: 0, height: 4 },
           shadowOpacity: 0.25,
           shadowRadius: 6,

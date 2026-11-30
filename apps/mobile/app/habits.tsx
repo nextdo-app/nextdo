@@ -11,7 +11,6 @@ import {
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { HabitHistoryGrid } from '@/components/habit-history-grid';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { Button, Card, EmptyState, Tag, ValueChips, cn } from '@nextdo/ui';
 import { checkHabitStartDate, hhmmToMinutes, parseHhmm, type Value } from '@nextdo/core';
 import { DateTimePicker } from '@/components/datetime-picker';
@@ -24,6 +23,7 @@ import { useStartHabit, HABIT_CYCLE_DAYS } from '@/hooks/use-start-habit';
 import { useTrashHabit } from '@/hooks/use-trash-habit';
 import { errorMessage } from '@/lib/error-messages';
 import { goBack } from '@/lib/go-back';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 import { EditHabitForm } from '@/components/edit-habit-form';
 
 /** 32px visual chip (h-8) + hitSlop → a 44pt tap target (accessibility). */
@@ -128,7 +128,7 @@ function HabitRow({
       {habit.status === 'active' ? (
         <View className="flex-row justify-end gap-2">
           <Button size="sm" label="编辑" variant="ghost" onPress={() => setIsEditing(true)} />
-          <Button size="sm" label="删除" variant="ghost" onPress={() => onTrash?.()} />
+          <Button size="sm" label="删除" variant="quiet" onPress={() => onTrash?.()} />
         </View>
       ) : null}
     </Card>
@@ -358,8 +358,7 @@ export default function HabitsScreen() {
   const { data, error, reload } = useHabits(now, { includeEnded: true });
   useFocusEffect(useCallback(() => { reload(); }, [reload]));
   const { trash, error: trashError } = useTrashHabit();
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const topPadding = useScreenTopPadding();
   const habits = data ?? [];
 
   return (
@@ -372,9 +371,9 @@ export default function HabitsScreen() {
         contentContainerStyle={{ paddingTop: topPadding, paddingHorizontal: 16, paddingBottom: 40 }}
         keyboardShouldPersistTaps="handled"
       >
-        <View className="w-full max-w-4xl mx-auto flex-1">
+        <View className="mx-auto w-full max-w-3xl flex-1">
         <View className="mb-2 flex-row items-center justify-between">
-          <Button label="← 现在" variant="ghost" onPress={() => goBack('/(tabs)/now')} />
+          <Button label="← 现在" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/now')} />
         </View>
         <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">
           习惯
