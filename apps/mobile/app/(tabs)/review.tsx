@@ -82,7 +82,7 @@ export default function ReviewScreen() {
       style={{ paddingTop: topPadding }}
       className="w-full flex-1 bg-canvas px-4 dark:bg-canvas-dark lg:px-8"
     >
-      <View className="mx-auto w-full max-w-3xl flex-1">
+      <View className="mx-auto w-full max-w-6xl flex-1">
       <ScreenHeader title="回顾" subtitle="定期回顾，让系统保持可信、头脑保持清爽。" />
 
       {/* Entry cards */}

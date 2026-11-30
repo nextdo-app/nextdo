@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 99
+- **Total Sessions**: 101
 - **Last Active**: 2026-11-30
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~821 | Active |
+| `journal-2.md` | ~873 | Active |
 | `journal-1.md` | ~1990 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,8 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 101 | 2026-11-30 | 主 Tab 页面内容宽度统一 | - | `main` |
+| 100 | 2026-11-30 | 底部标签栏尺寸统一 | - | `main` |
 | 99 | 2026-11-30 | 桌面端导航改回底部标签栏 | - | `main` |
 | 98 | 2026-11-29 | 简化普通行动澄清入口 | - | `feat/quick-clarify` |
 | 96 | 2026-11-22 | 修正 README 中 Web/PWA 提醒承诺（#93） | - | `docs/web-push-93` |

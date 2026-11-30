@@ -306,7 +306,7 @@ export default function ProjectsScreen() {
       style={{ paddingTop: topPadding }}
       className="w-full flex-1 bg-canvas px-4 dark:bg-canvas-dark lg:px-8"
     >
-      <View className="mx-auto w-full max-w-3xl flex-1">
+      <View className="mx-auto w-full max-w-6xl flex-1">
       {/* Header block (design §4.2) */}
       <ScreenHeader
         title="项目"
