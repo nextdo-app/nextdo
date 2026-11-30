@@ -163,16 +163,14 @@
 
 ## 桌面端视口与导航规范（Desktop / Web Layout）
 
-- Web / Tauri 视口宽度 ≥ 1024px 时，根布局渲染 `DesktopShell`（`apps/mobile/components/desktop-shell.tsx`）：左侧 240px 导航栏 + 路由栈。`app/(tabs)/_layout.tsx` 始终保留 `<Tabs>` 导航器，桌面端只把底部栏设为 `display: 'none'`；不得在运行时把 `Tabs` 换成 `<Slot />`（会破坏导航状态，窗口缩放时黑屏）。手机与平板保留底部标签栏。
-- 导航栏覆盖主 Tab 及其二级页面（Clarify、Focus、项目详情等）。切换 Tab 使用 `router.replace`，不写返回栈；二级页面保留导航栏。
-- 主内容列使用可读宽度上限并在内容区居中（列表页与二级页面 `max-w-3xl`；设置页 `max-w-2xl`；Now 宽屏三栏 `max-w-6xl`），不横向拉满。桌面宽度由侧栏与右栏占用，不产生手机页居中留下的大面积留白。桌面端页面水平内边距 32，手机 16。
-- 导航栏（`desktop-sidebar.tsx`）顶部是品牌区 +「记录新想法」按钮（`router.replace('/inbox?recapture=1')`，打开收件箱的 QuickCaptureModal）；收件箱项显示待澄清数量；当前项为白底 `shadow-xs` + 实心图标。
-- Now 页在 ≥ 1280px 时使用三栏：导航栏 + 主行动列 + 224px 可折叠右栏（执行池概览、已完成 / 资料库入口、习惯摘要）。右上角按钮收起右栏后，右栏内容回到主列。1024–1279px 只加导航栏，内容仍为单列。
+- 所有视口（手机、平板、Web / Tauri）统一使用底部标签栏，桌面端不得改用左侧导航栏。`app/(tabs)/_layout.tsx` 始终保留 `<Tabs>` 导航器；不得在运行时把 `Tabs` 换成 `<Slot />`（会破坏导航状态，窗口缩放时黑屏）。
+- 主内容列使用可读宽度上限并在内容区居中（列表页与二级页面 `max-w-3xl`；设置页 `max-w-2xl`；Now 宽屏主列与右栏合计 `max-w-6xl`），不横向拉满。桌面端页面水平内边距 32，手机 16。
+- Now 页在 ≥ 1280px 时使用两栏：主行动列 + 224px 可折叠右栏（执行池概览、已完成 / 资料库入口、习惯摘要）。右上角按钮收起右栏后，右栏内容回到主列。1024–1279px 内容为单列。
 - 断点常量在 `apps/mobile/lib/use-is-desktop.ts`（`DESKTOP_MIN_WIDTH` / `WIDE_DESKTOP_MIN_WIDTH`）。
 
 ## 视觉体系（Paper Serenity 落地）
 
-- **色彩 token**（`packages/ui/src/tokens/colors.json` → `tailwind.config.js`）：除 canvas / surface / ink / muted / accent 外，另有 `subtle`（燕麦色次级底：导航栏、分段控件槽、卡片底部操作条）、`faint`（占位符与「随时」等最弱文字）、`accent-hover`（主按钮 hover）、`accent-soft`（淡陶土底：选中态、tinted 按钮 hover、打卡胶囊）。每个都有 `-dark` 对应值。
+- **色彩 token**（`packages/ui/src/tokens/colors.json` → `tailwind.config.js`）：除 canvas / surface / ink / muted / accent 外，另有 `subtle`（燕麦色次级底：分段控件槽、次级卡片底、卡片底部操作条）、`faint`（占位符与「随时」等最弱文字）、`accent-hover`（主按钮 hover）、`accent-soft`（淡陶土底：选中态、tinted 按钮 hover、打卡胶囊）。每个都有 `-dark` 对应值。
 - **阴影**：`tailwind.config.js` 覆盖了整套 `boxShadow`（`2xs`…`2xl`），全部是暖棕低透明度的柔和投影。NativeWind 预设的 `shadow-sm` 是 `0 1px 1px rgba(0,0,0,.35)`，会在卡片下方画出一道硬黑线——不得删除这组覆盖。
 - **Button**（`packages/ui`）：`primary` / `secondary` / `ghost` / `tinted` / `quiet` 五种。`quiet` = 透明底 + muted 文字，用于编辑 / 搁置 / 删除这类次要或破坏性操作；带色的 `ghost` 留给导航性链接（「← 项目」「＋ 添加行动」）。`leading` 插槽放前置图标。尺寸在 `md:` 断点自动收紧（桌面端 sm=32 / md=36 / lg=44 高）。
 - **Card**：`elevated`（默认，`shadow-sm`）/ `outlined`（无阴影，列表条目可加 `shadow-2xs`）/ `subtle`（燕麦底）。调用方传入 `p-*` 简写时会替换默认的 `p-4`，而不是与之竞争。

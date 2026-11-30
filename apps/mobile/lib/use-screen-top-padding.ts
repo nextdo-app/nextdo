@@ -1,7 +1,7 @@
 /**
  * Top padding of a primary screen. Phones sit just under the status bar
- * (safe-area inset + a little air); the desktop shell has no status bar,
- * so the title gets a real top margin instead of touching the window edge.
+ * (safe-area inset + a little air); Web / Tauri has no status bar, so the
+ * title gets a real top margin instead of touching the window edge.
  */
 import { useAppInsets } from '@/lib/use-app-insets';
 import { useIsDesktop } from '@/lib/use-is-desktop';
