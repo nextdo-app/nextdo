@@ -1,13 +1,14 @@
 /**
  * Desktop detection for the Web / Tauri surface (design.md §4.1).
  *
- * The app is one codebase for phones and the desktop shell. The desktop
- * shell (left navigation rail) starts at `DESKTOP_MIN_WIDTH`; the Now tab's
- * third column needs more room and starts at `WIDE_DESKTOP_MIN_WIDTH`.
+ * The app is one codebase for phones and the desktop shell, and every
+ * viewport keeps the same bottom tab bar. These breakpoints only widen the
+ * page (32px side padding) — the Now tab's right rail needs more room and
+ * starts at `WIDE_DESKTOP_MIN_WIDTH`.
  *
- * `Platform.OS === 'web'` keeps native phones and tablets on the tab bar
- * even when a tablet is wide. The Tauri shell loads the web build, so it
- * follows the same rules.
+ * `Platform.OS === 'web'` keeps native phones and tablets on the phone
+ * layout even when a tablet is wide. The Tauri shell loads the web build,
+ * so it follows the same rules.
  */
 import { Platform, useWindowDimensions } from 'react-native';
 

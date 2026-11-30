@@ -10,7 +10,6 @@ import { type ViewStyle } from 'react-native';
 import { Tabs } from 'expo-router';
 import { useAppInsets } from '@/lib/use-app-insets';
 import { useAppTheme } from '@/lib/theme';
-import { useIsDesktop } from '@/lib/use-is-desktop';
 // Subpath import on purpose: the package root re-exports every icon set and
 // Metro statically follows each `require`, bundling all 19 icon fonts. Importing
 // only the one family we use keeps Ionicons.ttf and drops the rest.
@@ -20,14 +19,12 @@ import { colors } from '@nextdo/ui';
 export default function TabsLayout() {
   const { isDark } = useAppTheme();
   const insets = useAppInsets();
-  const isDesktop = useIsDesktop();
   const bottomPadding = Math.max(insets.bottom, 8);
 
   const tabBarStyle: ViewStyle = {
-    // The desktop shell owns navigation (left rail). Keep the Tabs navigator
-    // mounted and hide only the bar: swapping Tabs for Slot at a resize
-    // corrupts the navigator state (blank screen, "reading 'filter'").
-    display: isDesktop ? 'none' : 'flex',
+    // One bottom bar for every viewport (phone / tablet / Web / Tauri). Never
+    // swap the Tabs navigator for Slot at a resize: that corrupts the
+    // navigator state (blank screen, "reading 'filter'").
     backgroundColor: isDark ? colors.surfaceDark : colors.surface,
     borderTopColor: isDark ? colors.borderDark : colors.border,
     borderTopWidth: 0.5,

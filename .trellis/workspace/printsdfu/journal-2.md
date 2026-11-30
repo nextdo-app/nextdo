@@ -794,3 +794,28 @@ Topics: [.trellis/spec/app/component-guidelines.md](../../spec/app/component-gui
 ### Next Steps
 
 - 用户确认快速澄清方案，并授权创建 PR 后发布新版本。目标版本为 v0.2.6。浏览器证据位于 /private/tmp/nextdo-quick-clarify-evidence。
+
+
+## Session 99: 桌面端导航改回底部标签栏
+<!-- trellis-session: v=3 fp=584cb556712a01db -->
+
+**Date**: 2026-11-30
+**Task**: 桌面端导航改回底部标签栏
+**Branch**: `main`
+
+### Summary
+
+用户确认桌面端不用左侧边栏，导航改回底部标签栏。删除 DesktopShell/DesktopSidebar 与桌面端隐藏底栏逻辑（display: 'none'），根布局直接渲染 Stack；底部标签栏在所有视口显示。更新 component-guidelines 桌面端导航规范。pnpm verify:web 全绿；浏览器 1280px 实测底部 tab 显示、无侧边栏。
+Topics: [.trellis/spec/app/component-guidelines.md](../../spec/app/component-guidelines.md)
+
+### Main Changes
+
+- apps/mobile/app/_layout.tsx, apps/mobile/app/(tabs)/_layout.tsx, apps/mobile/lib/use-is-desktop.ts, apps/mobile/lib/use-screen-top-padding.ts, .trellis/spec/app/component-guidelines.md
+
+### Git Commits
+
+(No associated commits)
+
+### Testing
+
+- pnpm verify:web（lint/typecheck/91 mobile suites/1124 tests/build）通过；浏览器实测 /inbox /now /settings
