@@ -25,6 +25,31 @@ export interface HabitGridDay {
   day?: HabitDay;
 }
 
+/**
+ * Display a habit localDate as `YYYY-MM-DD`.
+ *
+ * Canonical keys are 8 digits (`localDateKey`). Older/manual rows may carry
+ * a hyphenated date; slicing those by fixed positions adds extra hyphens
+ * (`2026-1-1` → `2026---1--1`). Parse the hyphenated shape instead, and
+ * return an unknown shape untouched — the same "show the stored value
+ * rather than a lie" rule as `lib/format.ts`.
+ */
+export function formatHabitDate(key: string): string {
+  if (/^\d{8}$/.test(key)) {
+    return `${key.slice(0, 4)}-${key.slice(4, 6)}-${key.slice(6, 8)}`;
+  }
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(key);
+  if (match !== null) {
+    const year = match[1];
+    const month = match[2];
+    const day = match[3];
+    if (year !== undefined && month !== undefined && day !== undefined) {
+      return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+    }
+  }
+  return key;
+}
+
 /** Shared calendar view; retained rows outside this cycle remain history only. */
 export function habitHistory(habit: Habit, days: HabitDay[], now: Date) {
   const todayKey = localDateKey(now);

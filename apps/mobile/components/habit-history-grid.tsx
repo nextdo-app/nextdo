@@ -1,11 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 import { cn } from '@nextdo/ui';
 import type { HabitDay } from '@nextdo/core';
-import type { HabitCellStatus, HabitGridDay } from '@/lib/habit-history';
-
-function formatHabitDate(key: string): string {
-  return `${key.slice(0, 4)}-${key.slice(4, 6)}-${key.slice(6, 8)}`;
-}
+import { formatHabitDate, type HabitCellStatus, type HabitGridDay } from '@/lib/habit-history';
 
 const STATUS_LABELS: Record<HabitCellStatus, string> = {
   done: '已完成',

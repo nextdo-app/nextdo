@@ -46,6 +46,7 @@ import { useCalendarSync } from '@/hooks/use-calendar-sync';
 import { useSyncedSettings } from '@/hooks/use-synced-settings';
 import { IosInstallPrompt } from '@/components/ios-install-prompt';
 import { UpdatePromptProvider } from '@/components/auto-update-dialog';
+import { DesktopShell } from '@/components/desktop-shell';
 import { SyncedSettingsBanner } from '@/components/synced-settings-banner';
 import { maybeRequestNotificationPermission } from '@/lib/reminders/permission';
 import { colors } from '@nextdo/ui';
@@ -64,6 +65,7 @@ import {
 import { logger } from '@nextdo/core';
 import { POWERSYNC_WEB_WORKER_PATH } from '@/lib/env';
 import { installDiagnosticLog } from '@/lib/diagnostics/event-log';
+import { installWebPolishStyles } from '@/lib/web-polish-styles';
 import { useAppFonts } from '@/hooks/use-app-fonts';
 import { FocusProvider } from '@/components/focus-provider';
 import { FocusIslandClient } from '@/components/focus-island-client';
@@ -296,6 +298,12 @@ function MainRootLayout() {
     installDiagnosticLog();
   }, []);
 
+  // Web-only document polish (selection, scrollbars, focus ring). No-op on
+  // native; idempotent across fast refresh.
+  useEffect(() => {
+    if (!isReactNativeRuntime()) installWebPolishStyles();
+  }, []);
+
   // `isDark` drives the StatusBar only. The `<html class="dark">` write that
   // Tailwind's `darkMode: 'class'` selectors key off is owned by `useAppTheme`
   // itself (lib/theme.ts) — duplicating it here raced with NativeWind's own
@@ -326,14 +334,17 @@ function MainRootLayout() {
           {/* 更新弹窗 provider 包住整个 Stack：后台检查与设置页的手动
               「检查更新」共用同一个弹窗与交互。 */}
           <UpdatePromptProvider>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: {
-                  backgroundColor: isDark ? colors.canvasDark : colors.canvas,
-                },
-              }}
-            />
+            {/* 桌面端壳层：左侧导航栏 + 路由栈；手机端原样透传。 */}
+            <DesktopShell>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: {
+                    backgroundColor: isDark ? colors.canvasDark : colors.canvas,
+                  },
+                }}
+              />
+            </DesktopShell>
             <IosInstallPrompt />
           </UpdatePromptProvider>
         </FocusProvider>

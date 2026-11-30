@@ -4,15 +4,16 @@
  * append-only history (newest first — the tab's list query orders by
  * `at` ascending, so the trail is reversed client-side).
  */
-import { Button, Card, EmptyState, Tag, colors } from '@nextdo/ui';
+import { Button, EmptyState, Tag, cn, colors } from '@nextdo/ui';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { router } from 'expo-router';
 import type { ReviewRecord } from '@nextdo/core';
 import { useReviewRecords } from '@/hooks/use-review-records';
 import { formatLocalDate } from '@/lib/format';
 import { useAppTheme } from '@/lib/theme';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
+import { ScreenHeader } from '@/components/screen-header';
 
 const REVIEW_KIND_LABELS: Record<ReviewRecord['kind'], string> = {
   daily: '日常',
@@ -27,134 +28,136 @@ function recordSummary(record: ReviewRecord): string {
   return `项目 ${record.snapshot.projects.length} · 待跟进 ${record.snapshot.waitingFollowUps.length} · Someday ${record.snapshot.somedayCount}`;
 }
 
+/** One entry card (今日回顾 / 本周回顾 / 专注历史): icon badge, title,
+ *  one-line hint. `min-w` lets the three share a row on wide windows and
+ *  wrap to two-plus-one on a phone. */
+function ReviewEntryCard({
+  icon,
+  title,
+  hint,
+  accessibilityLabel,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  hint: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  const { isDark } = useAppTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      className="min-w-[150px] flex-1 rounded-2xl border border-border/70 bg-surface p-4 shadow-2xs transition-colors hover:border-accent/30 active:bg-subtle dark:border-border-dark/70 dark:bg-surface-dark dark:hover:border-accent-dark/40 dark:active:bg-surface-container-dark"
+    >
+      <View className="flex-row items-start justify-between">
+        <View className="h-9 w-9 items-center justify-center rounded-xl bg-accent-soft dark:bg-accent-soft-dark">
+          <Ionicons name={icon} size={17} color={isDark ? colors.accentDark : colors.accent} />
+        </View>
+        <Ionicons
+          name="arrow-forward"
+          size={15}
+          color={isDark ? colors.faintDark : colors.faint}
+        />
+      </View>
+      <Text className="mt-3 font-sans text-[15px] font-semibold text-ink dark:text-ink-dark">
+        {title}
+      </Text>
+      <Text className="mt-1 font-sans text-xs text-muted dark:text-muted-dark">{hint}</Text>
+    </Pressable>
+  );
+}
+
 export default function ReviewScreen() {
   const { data, error, loading, reload } = useReviewRecords();
   // Newest first — the watch query orders by `at` ascending.
   const records = data.slice().reverse();
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const topPadding = useScreenTopPadding();
   const { isDark } = useAppTheme();
 
   return (
     <View
       style={{ paddingTop: topPadding }}
-      className="flex-1 w-full bg-canvas px-4 pb-4 dark:bg-canvas-dark"
+      className="w-full flex-1 bg-canvas px-4 dark:bg-canvas-dark lg:px-8"
     >
-      <View className="flex-1 w-full">
-      <Text className="mb-4 text-2xl font-bold tracking-tight text-ink dark:text-ink-dark">
-        回顾
-      </Text>
+      <View className="mx-auto w-full max-w-3xl flex-1">
+      <ScreenHeader title="回顾" subtitle="定期回顾，让系统保持可信、头脑保持清爽。" />
 
-      {/* Two Prominent Action Cards */}
-      <View className="flex-row gap-3">
-        <Pressable
-          accessibilityRole="button"
+      {/* Entry cards */}
+      <View className="flex-row flex-wrap gap-3">
+        <ReviewEntryCard
+          icon="sunny-outline"
+          title="今日回顾"
+          hint="清点完成 · 规划明日"
           accessibilityLabel="今日回顾"
           onPress={() => router.push('/review/daily')}
-          className="flex-1 rounded-2xl border border-border/80 bg-surface p-3.5 shadow-2xs active:bg-surface-container dark:border-border-dark dark:bg-surface-dark dark:active:bg-surface-container-dark"
-        >
-          <View className="flex-row items-center justify-between">
-            <View className="flex-row items-center gap-2">
-              <View className="h-7 w-7 rounded-lg bg-accent/15 dark:bg-accent-dark/20 items-center justify-center">
-                <Ionicons name="sunny-outline" size={15} color={isDark ? colors.accentDark : colors.accent} />
-              </View>
-              <Text className="font-sans text-base font-semibold text-ink dark:text-ink-dark">
-                今日回顾
-              </Text>
-            </View>
-            <View className="h-6 w-6 items-center justify-center rounded-full bg-accent/10 dark:bg-accent-dark/20">
-              <Ionicons name="chevron-forward" size={13} color={isDark ? colors.accentDark : colors.accent} />
-            </View>
-          </View>
-          <Text className="mt-2 font-sans text-xs text-muted dark:text-muted-dark">
-            清点完成 · 规划明日
-          </Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
+        />
+        <ReviewEntryCard
+          icon="calendar-outline"
+          title="本周回顾"
+          hint="纵览项目 · 检视等待"
           accessibilityLabel="本周回顾"
           onPress={() => router.push('/review/weekly')}
-          className="flex-1 rounded-2xl border border-border/80 bg-surface p-3.5 shadow-2xs active:bg-surface-container dark:border-border-dark dark:bg-surface-dark dark:active:bg-surface-container-dark"
-        >
-          <View className="flex-row items-center justify-between">
-            <View className="flex-row items-center gap-2">
-              <View className="h-7 w-7 rounded-lg bg-accent/15 dark:bg-accent-dark/20 items-center justify-center">
-                <Ionicons name="calendar-outline" size={15} color={isDark ? colors.accentDark : colors.accent} />
-              </View>
-              <Text className="font-sans text-base font-semibold text-ink dark:text-ink-dark">
-                本周回顾
-              </Text>
-            </View>
-            <View className="h-6 w-6 items-center justify-center rounded-full bg-accent/10 dark:bg-accent-dark/20">
-              <Ionicons name="chevron-forward" size={13} color={isDark ? colors.accentDark : colors.accent} />
-            </View>
-          </View>
-          <Text className="mt-2 font-sans text-xs text-muted dark:text-muted-dark">
-            纵览项目 · 检视等待
-          </Text>
-        </Pressable>
+        />
+        {/* Focus history & stats (issue #96). */}
+        <ReviewEntryCard
+          icon="bar-chart-outline"
+          title="专注历史"
+          hint="专注时长 · 每日/每周趋势 · 热力图"
+          accessibilityLabel="专注历史与统计"
+          onPress={() => router.push('/focus-history')}
+        />
       </View>
 
-      {/* Focus history & stats (issue #96). */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="专注历史与统计"
-        onPress={() => router.push('/focus-history')}
-        className="mt-3 rounded-2xl border border-border/80 bg-surface p-3.5 shadow-2xs active:bg-surface-container dark:border-border-dark dark:bg-surface-dark dark:active:bg-surface-container-dark"
-      >
-        <View className="flex-row items-center justify-between">
-          <View className="flex-row items-center gap-2">
-            <View className="h-7 w-7 items-center justify-center rounded-lg bg-accent/15 dark:bg-accent-dark/20">
-              <Ionicons name="bar-chart-outline" size={15} color={isDark ? colors.accentDark : colors.accent} />
-            </View>
-            <Text className="font-sans text-base font-semibold text-ink dark:text-ink-dark">
-              专注历史
-            </Text>
-          </View>
-          <View className="h-6 w-6 items-center justify-center rounded-full bg-accent/10 dark:bg-accent-dark/20">
-            <Ionicons name="chevron-forward" size={13} color={isDark ? colors.accentDark : colors.accent} />
-          </View>
-        </View>
-        <Text className="mt-2 font-sans text-xs text-muted dark:text-muted-dark">
-          专注时长 · 每日/每周趋势 · 热力图
-        </Text>
-      </Pressable>
-
-      <View className="mt-6 flex-1">
-        <Text className="mb-2.5 text-sm font-semibold text-muted dark:text-muted-dark">
+      <View className="mt-8 flex-1">
+        <Text className="mb-2.5 pl-1 font-sans text-[13px] font-semibold text-ink dark:text-ink-dark">
           历史记录
         </Text>
         {error !== null ? (
           <View><EmptyState title="加载回顾记录失败" hint={error} /><Button label="重试加载" onPress={reload} /></View>
         ) : loading ? (
-          <Text className="text-sm text-muted dark:text-muted-dark">加载中…</Text>
+          <Text className="font-sans text-sm text-muted dark:text-muted-dark">加载中…</Text>
         ) : records.length === 0 ? (
           <EmptyState
             title="还没有回顾记录"
             hint="做一次日常回顾或周回顾后，记录会留在这里。"
+            icon={
+              <Ionicons
+                name="time-outline"
+                size={22}
+                color={isDark ? colors.mutedDark : colors.muted}
+              />
+            }
+            className="flex-initial rounded-2xl border border-dashed border-border py-10 dark:border-border-dark"
           />
         ) : (
           <FlatList
             data={records}
             keyExtractor={(item) => item.id}
-            contentContainerClassName="gap-2.5"
-            renderItem={({ item }) => (
-              <Pressable accessibilityRole="button"
+            contentContainerClassName="pb-8"
+            renderItem={({ item, index }) => (
+              <Pressable
+                accessibilityRole="button"
                 accessibilityLabel={`查看${REVIEW_KIND_LABELS[item.kind]}回顾：${formatLocalDate(item.at)}`}
-                onPress={() => router.push(`/review/${item.id}`)}>
-              <Card className="gap-1.5 p-4">
-                <View className="flex-row items-center justify-between gap-2">
-                  <Tag label={REVIEW_KIND_LABELS[item.kind]} tone="accent" />
-                  <Text className="text-xs font-medium text-muted dark:text-muted-dark">
+                onPress={() => router.push(`/review/${item.id}`)}
+                className={cn(
+                  'flex-row items-center gap-3 border-x border-border/70 bg-surface px-4 py-3.5 transition-colors hover:bg-subtle/50 dark:border-border-dark/70 dark:bg-surface-dark dark:hover:bg-surface-container-dark/40',
+                  index === 0 ? 'rounded-t-2xl border-t' : 'border-t border-t-border/50 dark:border-t-border-dark/50',
+                  index === records.length - 1 && 'rounded-b-2xl border-b',
+                )}
+              >
+                <Tag label={REVIEW_KIND_LABELS[item.kind]} tone={item.kind === 'daily' ? 'accent' : 'neutral'} />
+                <View className="min-w-0 flex-1 gap-0.5">
+                  <Text className="font-sans text-sm font-medium text-ink dark:text-ink-dark">
                     {formatLocalDate(item.at)}
                   </Text>
+                  <Text numberOfLines={1} className="font-sans text-xs text-muted dark:text-muted-dark">
+                    {recordSummary(item)}
+                  </Text>
                 </View>
-                <Text className="text-xs text-muted dark:text-muted-dark">
-                  {recordSummary(item)}
-                </Text>
-                <Text className="text-sm text-accent dark:text-accent-dark">查看详情 →</Text>
-              </Card>
+                <Text className="font-sans text-xs font-medium text-accent dark:text-accent-dark">查看详情 →</Text>
               </Pressable>
             )}
           />

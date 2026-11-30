@@ -35,25 +35,40 @@ const WEB_FONT_TIMEOUT_MS = 12000;
 /** Same faces the native `useFonts` maps in RootLayout (display:
  *  Epilogue, body: Plus Jakarta Sans — design §1.3). At runtime the
  *  constants are asset URI strings on web (typed `number` for native). */
-const WEB_FONT_FACES: ReadonlyArray<readonly [family: string, source: number | string]> = [
+const WEB_FONT_FACES: ReadonlyArray<
+  readonly [family: string, source: number | string, weight?: string]
+> = [
   ['Epilogue', Epilogue_600SemiBold],
+  // The family names also get one face per weight, so `font-medium` /
+  // `font-semibold` / `font-bold` on a `font-sans` / `font-display` Text pick
+  // the real cut instead of the browser's synthetic bold of the 400 face.
+  ['Epilogue', Epilogue_500Medium, '500'],
+  ['Epilogue', Epilogue_600SemiBold, '600'],
+  ['Epilogue', Epilogue_700Bold, '700'],
   ['Epilogue_500Medium', Epilogue_500Medium],
   ['Epilogue_600SemiBold', Epilogue_600SemiBold],
   ['Epilogue_700Bold', Epilogue_700Bold],
   ['Plus Jakarta Sans', PlusJakartaSans_400Regular],
+  ['Plus Jakarta Sans', PlusJakartaSans_500Medium, '500'],
+  ['Plus Jakarta Sans', PlusJakartaSans_600SemiBold, '600'],
+  ['Plus Jakarta Sans', PlusJakartaSans_700Bold, '700'],
   ['PlusJakartaSans_400Regular', PlusJakartaSans_400Regular],
   ['PlusJakartaSans_500Medium', PlusJakartaSans_500Medium],
   ['PlusJakartaSans_600SemiBold', PlusJakartaSans_600SemiBold],
   ['PlusJakartaSans_700Bold', PlusJakartaSans_700Bold],
 ];
 
-type WebFontCtor = new (family: string, source: string) => { load(): Promise<unknown> };
+type WebFontCtor = new (
+  family: string,
+  source: string,
+  descriptors?: { weight?: string },
+) => { load(): Promise<unknown> };
 
 /** Load ONE face with the FontFace API and register it in
  *  document.fonts so `fontFamily: 'Epilogue'` & co. resolve. Rejects on
  *  network/decode failure (a hung fetch is bounded by the caller's
  *  timeout, not by this promise). */
-function loadWebFontFace(family: string, uri: string): Promise<void> {
+function loadWebFontFace(family: string, uri: string, weight?: string): Promise<void> {
   const g = globalThis as unknown as {
     FontFace?: WebFontCtor;
     document: { fonts: { add(face: unknown): void } };
@@ -62,7 +77,11 @@ function loadWebFontFace(family: string, uri: string): Promise<void> {
   if (typeof FontFaceCtor === 'undefined') {
     return Promise.reject(new Error('FontFace API unavailable'));
   }
-  const face = new FontFaceCtor(family, `url("${uri}")`);
+  const face = new FontFaceCtor(
+    family,
+    `url("${uri}")`,
+    weight === undefined ? undefined : { weight },
+  );
   return face.load().then((loaded) => {
     g.document.fonts.add(loaded);
   });
@@ -132,8 +151,12 @@ export function useAppFonts(): boolean {
     let disposed = false;
     void (async () => {
       const results = await Promise.allSettled(
-        WEB_FONT_FACES.map(([family, source]) =>
-          withTimeout(loadWebFontFace(family, String(source)), WEB_FONT_TIMEOUT_MS, family),
+        WEB_FONT_FACES.map(([family, source, weight]) =>
+          withTimeout(
+            loadWebFontFace(family, String(source), weight),
+            WEB_FONT_TIMEOUT_MS,
+            weight === undefined ? family : `${family} ${weight}`,
+          ),
         ),
       );
       const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');

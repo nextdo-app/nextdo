@@ -20,7 +20,6 @@ import { useState } from 'react';
 import { FlatList, Text, TextInput, View } from 'react-native';
 import { Button, Card, EmptyState, Tag } from '@nextdo/ui';
 import type { CompletedAction } from '@nextdo/db';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { useCompletedActions } from '@/hooks/use-completed-actions';
 import { useReopenAction } from '@/hooks/use-reopen-action';
 import { useProjectTitles } from '@/hooks/use-project-titles';
@@ -28,6 +27,7 @@ import { errorMessage } from '@/lib/error-messages';
 import { formatLocalDateTime } from '@/lib/format';
 import { KIND_LABELS } from '@/lib/kind-labels';
 import { goBack } from '@/lib/go-back';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 import { FormField } from '@/components/form-field';
 
 /** One completed action + the 恢复 that takes it back. */
@@ -79,8 +79,7 @@ export default function CompletedScreen() {
   const { reopen, error: reopenError } = useReopenAction();
   const projectTitles = useProjectTitles();
   const [search, setSearch] = useState('');
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const topPadding = useScreenTopPadding();
   const query = search.trim().toLowerCase();
   const rows = query === '' ? data : data.filter((entry) =>
     entry.title.toLowerCase().includes(query) ||
@@ -93,14 +92,18 @@ export default function CompletedScreen() {
       style={{ paddingTop: topPadding }}
       className="flex-1 bg-canvas px-4 pb-4 dark:bg-canvas-dark"
     >
-      <View className="w-full max-w-4xl mx-auto flex-1">
-        <View className="mb-4 flex-row items-center justify-between">
-          <Button label="← 现在" variant="ghost" onPress={() => goBack('/(tabs)/now')} />
-          <Text className="text-lg font-semibold text-ink dark:text-ink-dark">已完成行动</Text>
-          <View className="w-16" />
+      <View className="mx-auto w-full max-w-3xl flex-1">
+        <View className="mb-1 items-start gap-1">
+          <Button label="← 现在" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/now')} />
+          <Text
+            accessibilityRole="header"
+            className="font-display text-[28px] font-bold leading-9 tracking-tight text-ink dark:text-ink-dark"
+          >
+            已完成行动
+          </Text>
         </View>
 
-        <Text className="mb-3 font-sans text-xs leading-relaxed text-muted dark:text-muted-dark">
+        <Text className="mb-4 font-sans text-[13px] leading-5 text-muted dark:text-muted-dark">
           一次专注结束只记录专注，不会替你判定行动完成。完成由你单独确认；点错了可以在这里恢复为未完成，专注记录会保留。
         </Text>
 

@@ -14,7 +14,6 @@ import { FlatList, Pressable, Text, View } from 'react-native';
 import { Button, Card, EmptyState, Tag, cn } from '@nextdo/ui';
 import type { FocusHistoryRow } from '@nextdo/db';
 import { localDateKey } from '@nextdo/core';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { useAppClock } from '@/hooks/use-app-clock';
 import { useFocusHistory } from '@/hooks/use-focus-history';
 import {
@@ -26,6 +25,7 @@ import {
 import { errorMessage } from '@/lib/error-messages';
 import { goBack } from '@/lib/go-back';
 import { KIND_LABELS } from '@/lib/kind-labels';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 
 const HEAT_CELL =
   'h-3.5 w-3.5 rounded-[3px] border border-transparent';
@@ -238,10 +238,9 @@ function HistoryRow({ row }: { row: FocusHistoryRow }) {
 function FocusHistoryContent({ onRetry }: { onRetry: () => void }) {
   const { data, error, loading } = useFocusHistory();
   const now = useAppClock();
-  const insets = useAppInsets();
   const [trendMode, setTrendMode] = useState<'day' | 'week'>('day');
   const stats = buildFocusStats(data, now);
-  const topPadding = Math.max(insets.top, 16);
+  const topPadding = useScreenTopPadding();
 
   const header = (
     <View className="gap-3 pb-3">
@@ -289,11 +288,15 @@ function FocusHistoryContent({ onRetry }: { onRetry: () => void }) {
       style={{ paddingTop: topPadding }}
       className="flex-1 bg-canvas px-4 dark:bg-canvas-dark"
     >
-      <View className="mx-auto w-full max-w-4xl flex-1">
-        <View className="mb-3 flex-row items-center justify-between">
-          <Button label="← 回顾" variant="ghost" onPress={() => goBack('/(tabs)/review')} />
-          <Text className="text-lg font-semibold text-ink dark:text-ink-dark">专注历史</Text>
-          <View className="w-16" />
+      <View className="mx-auto w-full max-w-3xl flex-1">
+        <View className="mb-4 items-start gap-1">
+          <Button label="← 回顾" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/review')} />
+          <Text
+            accessibilityRole="header"
+            className="font-display text-[28px] font-bold leading-9 tracking-tight text-ink dark:text-ink-dark"
+          >
+            专注历史
+          </Text>
         </View>
 
         {error !== null ? (

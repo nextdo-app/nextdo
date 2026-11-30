@@ -3,6 +3,7 @@ import { Text, TextInput, View, Pressable, ScrollView } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppInsets } from '@/lib/use-app-insets';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 import { useAppTheme } from '@/lib/theme';
 import { Button, Card, FocusIsland, colors } from '@nextdo/ui';
 import type { ActionKind } from '@nextdo/db';
@@ -497,10 +498,10 @@ export default function FocusScreen() {
 }
 
 function Shell({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
-  const insets = useAppInsets();
+  const topPadding = useScreenTopPadding();
   return (
     <View
-      style={{ paddingTop: Math.max(insets.top, 16) }}
+      style={{ paddingTop: topPadding }}
       className="flex-1 bg-canvas px-4 pb-4 dark:bg-canvas-dark"
     >
       <View className="w-full flex-1">{children}</View>

@@ -44,7 +44,9 @@ describe('useReferenceLibrarySettings', () => {
 
     try {
       const { result } = renderHook(() => useReferenceLibrarySettings());
-      await waitFor(() => expect(result.current.loaded).toBe(true));
+      // The hook reads the device blob in an effect; the 1s default is tight
+      // when the root gate runs every workspace's tests at once.
+      await waitFor(() => expect(result.current.loaded).toBe(true), { timeout: 5000 });
       expect(result.current.enabled).toBe(true);
 
       await act(async () => {

@@ -18,7 +18,15 @@
  */
 module.exports = {
   preset: 'jest-expo',
-  testTimeout: 15000,
+  // The root `verify:web` gate runs every workspace's tests; the render-heavy
+  // integration suites are timing-sensitive. 45s is a load allowance, not a
+  // relaxed assertion: the same tests run in ~1-9s when the machine is idle.
+  testTimeout: 45000,
+  // Keep the suite stable on a loaded machine. With the default worker count
+  // the integration tests intermittently miss state updates they assert on;
+  // the same files pass with --runInBand. Two workers retain parallelism
+  // without starving the renderer.
+  maxWorkers: 2,
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/$1',
     '\\.css$': '<rootDir>/test/css-mock.js',

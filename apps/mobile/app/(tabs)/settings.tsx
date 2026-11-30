@@ -50,7 +50,9 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, Text, Te
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useAppInsets } from '@/lib/use-app-insets';
+import { useIsDesktop } from '@/lib/use-is-desktop';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
+import { ScreenHeader } from '@/components/screen-header';
 import { useAppTheme, type ThemePreference } from '@/lib/theme';
 import { Button, Card, cn, colors } from '@nextdo/ui';
 import { useCloudSync } from '@/hooks/use-cloud-sync';
@@ -184,9 +186,9 @@ function SectionHeader({
 }) {
   const { isDark } = useAppTheme();
   return (
-    <View className="flex-row items-center gap-1.5 mt-7 mb-2 px-1">
+    <View className="mb-2.5 mt-8 flex-row items-center gap-1.5 px-1">
       <Ionicons name={icon} size={14} color={isDark ? colors.mutedDark : colors.muted} />
-      <Text className="font-sans text-xs font-semibold text-muted dark:text-muted-dark">
+      <Text className="font-sans text-xs font-semibold tracking-wide text-muted dark:text-muted-dark">
         {title}
       </Text>
     </View>
@@ -244,7 +246,7 @@ function syncFailureHint(display: SyncDisplay): string | null {
 }
 
 const INPUT_CLASS =
-  'rounded-md border border-border/80 bg-surface p-3 text-base text-ink placeholder:text-muted shadow-sm focus:border-accent dark:border-border-dark dark:bg-surface-dark dark:text-ink-dark dark:placeholder:text-muted-dark';
+  'rounded-lg border border-border bg-surface px-3.5 py-2.5 font-sans text-[15px] text-ink placeholder:text-faint focus:border-accent dark:border-border-dark dark:bg-surface-dark dark:text-ink-dark dark:placeholder:text-faint-dark dark:focus:border-accent-dark';
 
 
 /** Placeholders / accessibility labels — the single definitions the tests
@@ -522,8 +524,8 @@ export default function SettingsScreen() {
       setCopied(false);
     }, 2000);
   };
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const topPadding = useScreenTopPadding();
+  const isDesktop = useIsDesktop();
   // Pre-fill from the stored config when it exists — into EMPTY fields
   // only (a reconnect after 断开 keeps the addresses, so the user never
   // re-types them). The address input gets the BASE (the two URLs are
@@ -646,23 +648,20 @@ export default function SettingsScreen() {
     >
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingTop: topPadding, paddingHorizontal: 16, paddingBottom: 40 }}
+        contentContainerStyle={{
+          paddingTop: topPadding,
+          paddingHorizontal: isDesktop ? 32 : 16,
+          paddingBottom: 40,
+        }}
         keyboardShouldPersistTaps="handled"
       >
-        <View className="w-full max-w-4xl mx-auto pb-12">
+        <View className="mx-auto w-full max-w-2xl pb-12">
         {/* Header block (matches the other tabs) */}
-        <View className="mb-1">
-          <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">
-            设置
-          </Text>
-          <Text className="mt-1 font-sans text-sm text-muted dark:text-muted-dark">
-            设备与云同步。
-          </Text>
-        </View>
+        <ScreenHeader title="设置" subtitle="设备与云同步。" className="mb-1" />
 
         {/* Section 1: 通用与偏好 */}
         <SectionHeader title="通用与偏好" icon="options-outline" />
-        <Card className="gap-3.5 p-4">
+        <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
           <View className="gap-1">
             <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
               外观主题
@@ -680,10 +679,10 @@ export default function SettingsScreen() {
                 accessibilityState={{ selected: preference === option.value }}
                 onPress={() => void updatePreference(option.value)}
                 className={cn(
-                  'flex-1 flex-col items-center justify-center gap-1.5 rounded-xl border py-2.5 px-2 active:opacity-80',
+                  'flex-1 flex-col items-center justify-center gap-1.5 rounded-xl border px-2 py-3 transition-colors',
                   preference === option.value
-                    ? 'border-accent bg-accent/15 dark:border-accent-dark dark:bg-accent-dark/20'
-                    : 'border-border/80 bg-surface dark:border-border-dark dark:bg-surface-dark',
+                    ? 'border-accent/60 bg-accent-soft dark:border-accent-dark/60 dark:bg-accent-soft-dark'
+                    : 'border-border bg-surface hover:bg-subtle dark:border-border-dark dark:bg-surface-dark dark:hover:bg-surface-container-dark',
                 )}
               >
                 <Ionicons
@@ -747,7 +746,7 @@ export default function SettingsScreen() {
 
         {/* Section 2: 提醒与通知 */}
         <SectionHeader title="提醒与通知" icon="notifications-outline" />
-        <Card className="gap-3.5 p-4">
+        <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
           {/* 1) 有效状态先行（issue #45 R5）：应用内开关 ∧ 系统授权，未授权绝不显示为「已开启」。 */}
           <View className="flex-row items-center gap-3">
             <View className="h-8 w-8 rounded-lg bg-surface-container/60 dark:bg-surface-container-dark/60 items-center justify-center shrink-0">
@@ -906,7 +905,7 @@ export default function SettingsScreen() {
 
         {/* Section 3: 声音与日历（issue #54） */}
         <SectionHeader title="声音与日历" icon="volume-high-outline" />
-        <Card className="gap-3.5 p-4">
+        <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
           {/* 1) 提醒提示音开关。 */}
           <View className="flex-row items-center justify-between gap-2">
             <View className="flex-1 min-w-0 pr-2">
@@ -1307,7 +1306,7 @@ export default function SettingsScreen() {
 
         {/* Section 4: 数据与同步 */}
         <SectionHeader title="数据与同步" icon="cloud-outline" />
-        <Card className="gap-3.5 p-4">
+        <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
         <View className="flex-row items-center justify-between">
           <View className="flex-row items-center gap-2">
             <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
@@ -1772,7 +1771,7 @@ export default function SettingsScreen() {
 
         {/* Section 4: 数据管理 — 回收站（issue #89） */}
         <SectionHeader title="数据管理" icon="trash-outline" />
-        <Card className="gap-3.5 p-4">
+        <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
           <Pressable
             accessibilityRole="link"
             accessibilityLabel="打开回收站"
@@ -1798,7 +1797,7 @@ export default function SettingsScreen() {
 
         {/* Section 5: 关于与更新 */}
         <SectionHeader title="关于与更新" icon="information-circle-outline" />
-        <Card className="gap-3.5 p-4">
+        <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
           <Pressable
             accessibilityRole="link"
             accessibilityLabel="打开诊断与反馈"

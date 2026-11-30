@@ -161,10 +161,29 @@
   the name must survive typing, and the placeholder must keep working for
   tests and hints.
 
-## 桌面端视口与全宽自然排版规范（Desktop / Web Layout）
+## 桌面端视口与导航规范（Desktop / Web Layout）
 
-- 所有主 Tab 页面（`inbox.tsx`, `now.tsx`, `projects.tsx`, `review.tsx`, `settings.tsx`）及二级页面在桌面端与宽屏视口下采用全宽自然延伸（`w-full`），不设置硬编码居中宽度限制（如 `max-w-5xl mx-auto`），消除窗口两侧的人工大面积黑底留白。
-- 底部标签栏在 `apps/mobile/app/(tabs)/_layout.tsx` 中全宽自然延展，水平内边距使用安全边距 `paddingLeft/Right: Math.max(insets.left/right, 8)`，与窗口边界紧密贴合。
+- Web / Tauri 视口宽度 ≥ 1024px 时，根布局渲染 `DesktopShell`（`apps/mobile/components/desktop-shell.tsx`）：左侧 240px 导航栏 + 路由栈。`app/(tabs)/_layout.tsx` 始终保留 `<Tabs>` 导航器，桌面端只把底部栏设为 `display: 'none'`；不得在运行时把 `Tabs` 换成 `<Slot />`（会破坏导航状态，窗口缩放时黑屏）。手机与平板保留底部标签栏。
+- 导航栏覆盖主 Tab 及其二级页面（Clarify、Focus、项目详情等）。切换 Tab 使用 `router.replace`，不写返回栈；二级页面保留导航栏。
+- 主内容列使用可读宽度上限并在内容区居中（列表页与二级页面 `max-w-3xl`；设置页 `max-w-2xl`；Now 宽屏三栏 `max-w-6xl`），不横向拉满。桌面宽度由侧栏与右栏占用，不产生手机页居中留下的大面积留白。桌面端页面水平内边距 32，手机 16。
+- 导航栏（`desktop-sidebar.tsx`）顶部是品牌区 +「记录新想法」按钮（`router.replace('/inbox?recapture=1')`，打开收件箱的 QuickCaptureModal）；收件箱项显示待澄清数量；当前项为白底 `shadow-xs` + 实心图标。
+- Now 页在 ≥ 1280px 时使用三栏：导航栏 + 主行动列 + 224px 可折叠右栏（执行池概览、已完成 / 资料库入口、习惯摘要）。右上角按钮收起右栏后，右栏内容回到主列。1024–1279px 只加导航栏，内容仍为单列。
+- 断点常量在 `apps/mobile/lib/use-is-desktop.ts`（`DESKTOP_MIN_WIDTH` / `WIDE_DESKTOP_MIN_WIDTH`）。
+
+## 视觉体系（Paper Serenity 落地）
+
+- **色彩 token**（`packages/ui/src/tokens/colors.json` → `tailwind.config.js`）：除 canvas / surface / ink / muted / accent 外，另有 `subtle`（燕麦色次级底：导航栏、分段控件槽、卡片底部操作条）、`faint`（占位符与「随时」等最弱文字）、`accent-hover`（主按钮 hover）、`accent-soft`（淡陶土底：选中态、tinted 按钮 hover、打卡胶囊）。每个都有 `-dark` 对应值。
+- **阴影**：`tailwind.config.js` 覆盖了整套 `boxShadow`（`2xs`…`2xl`），全部是暖棕低透明度的柔和投影。NativeWind 预设的 `shadow-sm` 是 `0 1px 1px rgba(0,0,0,.35)`，会在卡片下方画出一道硬黑线——不得删除这组覆盖。
+- **Button**（`packages/ui`）：`primary` / `secondary` / `ghost` / `tinted` / `quiet` 五种。`quiet` = 透明底 + muted 文字，用于编辑 / 搁置 / 删除这类次要或破坏性操作；带色的 `ghost` 留给导航性链接（「← 项目」「＋ 添加行动」）。`leading` 插槽放前置图标。尺寸在 `md:` 断点自动收紧（桌面端 sm=32 / md=36 / lg=44 高）。
+- **Card**：`elevated`（默认，`shadow-sm`）/ `outlined`（无阴影，列表条目可加 `shadow-2xs`）/ `subtle`（燕麦底）。调用方传入 `p-*` 简写时会替换默认的 `p-4`，而不是与之竞争。
+- **类名冲突以样式表顺序为准，不以字符串顺序为准**：`p-4 p-0` 留下 `p-4`；`border-border/70` 会压过后传入的 `border-accent/25`。需要自定义边框色的强调卡片（Now 页 Hero、重新澄清提示条）直接用 `<View>` 写全部类名，不套 `Card`。
+- **页面头部**：主 Tab 使用 `ScreenHeader`（`components/screen-header.tsx`：`font-display` 28px 标题 + 一行副标题 + 右侧操作槽）；二级页面是「小号 ghost 返回链接（`size="sm"` + `-ml-3` 对齐正文）+ 同规格标题」。顶部留白统一用 `useScreenTopPadding()`（桌面 ≥ 36，手机 安全区 + 8），不在各页手写 `Math.max(insets.top, 16)`。
+- **分组列表**：同类条目（Now 备选行动、收件箱、回顾历史）放进一个 `rounded-2xl border` 面板，行之间用细分隔线，不再一行一张卡片。Now 行动行左侧是 20px 圆形完成按钮（`hitSlop` 补足 44pt，hover 显示对勾）。Now 行动行盖在右滑露出的「✓ 完成」按钮上，行的底色和 hover 底色都必须不透明（`hover:bg-canvas`），半透明的 hover 会把下面的完成按钮透出来。
+- **分段控件**：互斥的少量选项（可用时间、项目筛选）用 `bg-subtle p-1 rounded-xl` 槽 + 选中段 `bg-surface shadow-xs` + 陶土色文字，不用一排独立的胶囊按钮。
+- **嵌套可点击**：一个 `Pressable` 里不得再放 `Pressable`（Web 上会渲染成 `<button>` 套 `<button>`，React 报 hydration 错误）。卡片内的「去处理」类提示做成纯视觉元素，点击冒泡给卡片。
+- **Web 全局样式**：选区颜色、细滚动条、键盘焦点环由 `lib/web-polish-styles.ts` 在根布局运行时注入。Web 构建是 `output: "single"`，`app/+html.tsx` 不参与产物（静态 `index.html` 由 `scripts/post-export-web.mjs` 修补），不要把这类样式写进 `+html.tsx`。
+- **底部标签栏高度**：React Navigation 的 tab 项四周有 5pt 内边距，图标框高 28pt，标签行高 14pt。底栏高度不得低于 `66 + insets.bottom`（`paddingTop: 4`），否则标签被压扁并裁掉下半截。
+- **字重**：Web 端为 Epilogue / Plus Jakarta Sans 注册了 500 / 600 / 700 的独立 FontFace（`hooks/use-app-fonts.ts`），`font-semibold` / `font-bold` 不再由浏览器合成假粗体。
 
 ## Cloud sync (Settings tab, `apps/mobile/app/(tabs)/settings.tsx`)
 
@@ -321,7 +340,7 @@
   `onPress` = selector chip (role button, `active` adds an accent border,
   hitSlop gives a 44pt target around the 22px visual pill).
 - `ProgressBar` (`packages/ui/src/components/progress-bar.tsx`): thin (h-1.5)
-  fully-rounded bar — accent fill on a border-color track; `value` is a
+  fully-rounded bar — accent fill on a `border/80` track; `value` is a
   [0, 1] ratio clamped inside the component; exposes
   `accessibilityRole="progressbar"` + `accessibilityValue` (width is never
   the only signal).

@@ -17,11 +17,11 @@
 import { FlatList, Text, View } from 'react-native';
 import { Button, Card, EmptyState, Tag } from '@nextdo/ui';
 import type { TrashKind, TrashedItem } from '@nextdo/db';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { trashKey, useTrashedItems } from '@/hooks/use-trashed-items';
 import { errorMessage } from '@/lib/error-messages';
 import { formatLocalDateTime } from '@/lib/format';
 import { goBack } from '@/lib/go-back';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 
 const TRASH_KIND_LABELS: Record<TrashKind, string> = {
   inbox: '收件箱',
@@ -87,8 +87,7 @@ function TrashRow({
 
 export default function TrashScreen() {
   const { data, error, isLoading, restoring, restore, mutationError } = useTrashedItems();
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const topPadding = useScreenTopPadding();
   const message = error ?? mutationError;
 
   return (
@@ -96,9 +95,9 @@ export default function TrashScreen() {
       style={{ paddingTop: topPadding }}
       className="flex-1 bg-canvas px-4 pb-4 dark:bg-canvas-dark"
     >
-      <View className="mx-auto w-full max-w-4xl flex-1">
+      <View className="mx-auto w-full max-w-3xl flex-1">
         <View className="mb-2 flex-row items-center justify-between">
-          <Button label="← 设置" variant="ghost" onPress={() => goBack('/(tabs)/settings')} />
+          <Button label="← 设置" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/settings')} />
         </View>
 
         <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">

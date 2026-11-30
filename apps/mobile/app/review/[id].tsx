@@ -2,19 +2,19 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Card } from '@nextdo/ui';
 import { useReviewDetail } from '@/hooks/use-review-detail';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { goBack } from '@/lib/go-back';
 import { formatLocalDateTime } from '@/lib/format';
 import { reviewDetailSections } from '@/lib/review-detail';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 
 export default function ReviewDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, loading, error, reload } = useReviewDetail(id ?? '');
-  const insets = useAppInsets();
+  const topPadding = useScreenTopPadding();
   return (
-    <View style={{ paddingTop: Math.max(insets.top, 16) }} className="flex-1 bg-canvas px-4 pb-4 dark:bg-canvas-dark">
+    <View style={{ paddingTop: topPadding }} className="flex-1 bg-canvas px-4 pb-4 dark:bg-canvas-dark">
       <ScrollView contentContainerClassName="gap-4">
-        <Button label="← 回顾" variant="ghost" onPress={() => goBack('/(tabs)/review')} />
+        <Button label="← 回顾" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/review')} />
         <Text className="text-xl font-semibold text-ink dark:text-ink-dark">回顾详情</Text>
         {loading ? <Text className="text-sm text-muted dark:text-muted-dark">加载中…</Text> : error !== null ? (
           <Card className="gap-2">

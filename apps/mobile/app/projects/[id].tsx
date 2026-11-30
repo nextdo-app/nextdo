@@ -18,7 +18,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useAppInsets } from '@/lib/use-app-insets';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Button, Card, EmptyState, MarkdownNote, Tag, ValueChips, colors, type TagTone } from '@nextdo/ui';
 import { DateTimePicker } from '@/components/datetime-picker';
@@ -26,6 +25,8 @@ import { FormField } from '@/components/form-field';
 import { PickerField } from '@/components/picker-field';
 import { DeadlineChip } from '@/components/deadline-chip';
 import { useAppTheme } from '@/lib/theme';
+import { useIsDesktop } from '@/lib/use-is-desktop';
+import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 import type { Habit, NextAction, Project, ProjectStatus, Value } from '@nextdo/core';
 import { useProjects } from '@/hooks/use-projects';
 import { useProjectActions } from '@/hooks/use-project-actions';
@@ -588,9 +589,9 @@ function ProjectHabitRow({
   }
 
   return (
-    <Card className="gap-2.5">
+    <Card variant="outlined" className="gap-2.5 shadow-2xs">
       <View className="flex-row items-center gap-2">
-        <Text className="flex-1 text-base font-semibold text-ink dark:text-ink-dark">
+        <Text className="flex-1 font-sans text-[15px] font-semibold text-ink dark:text-ink-dark">
           {habit.title}
         </Text>
         <Tag
@@ -624,7 +625,7 @@ function ProjectHabitRow({
           <Button
             size="sm"
             label="编辑"
-            variant="ghost"
+            variant="quiet"
             onPress={() => setIsEditing(true)}
           />
           {onTrash !== undefined ? (
@@ -642,7 +643,7 @@ function ProjectHabitRow({
               <Button
                 size="sm"
                 label="删除习惯"
-                variant="ghost"
+                variant="quiet"
                 onPress={() => setArmedTrash(true)}
               />
             )
@@ -694,8 +695,8 @@ export default function ProjectDetailScreen() {
   // One open action edit at a time (R4).
   const [editingActionId, setEditingActionId] = useState<string | null>(null);
   const { update: updateProject, error: updateProjectError } = useUpdateProject();
-  const insets = useAppInsets();
-  const topPadding = Math.max(insets.top, 16);
+  const topPadding = useScreenTopPadding();
+  const isDesktop = useIsDesktop();
   const scrollViewRef = useRef<ScrollView>(null);
 
   if (projectId === null) {
@@ -734,12 +735,16 @@ export default function ProjectDetailScreen() {
       <ScrollView
         ref={scrollViewRef}
         className="flex-1"
-        contentContainerStyle={{ paddingTop: topPadding, paddingHorizontal: 16, paddingBottom: 80 }}
+        contentContainerStyle={{
+          paddingTop: topPadding,
+          paddingHorizontal: isDesktop ? 32 : 16,
+          paddingBottom: 80,
+        }}
         keyboardShouldPersistTaps="handled"
       >
-        <View className="w-full max-w-4xl mx-auto">
-        <View className="mb-4 flex-row items-center justify-between">
-          <Button label="← 项目" variant="ghost" onPress={() => goBack('/(tabs)/projects')} />
+        <View className="mx-auto w-full max-w-3xl">
+        <View className="mb-3 flex-row items-center justify-between">
+          <Button label="← 项目" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/projects')} />
         </View>
 
       {projectsError !== null ? (
@@ -748,13 +753,13 @@ export default function ProjectDetailScreen() {
         <EmptyState title="项目不存在" hint="它可能已被删除，或数据还在同步。" />
       ) : (
         <>
-          <Card className="gap-2">
-            <View className="flex-row items-center gap-2">
-              <Text className="flex-1 text-lg font-semibold text-ink dark:text-ink-dark">{project.title}</Text>
-              <Tag label={PROJECT_STATUS_LABELS[project.status]} tone={STATUS_TONES[project.status]} />
+          <Card className="gap-3 p-5">
+            <View className="flex-row items-start gap-3">
+              <Text className="flex-1 font-display text-[22px] font-bold leading-8 tracking-tight text-ink dark:text-ink-dark">{project.title}</Text>
+              <Tag label={PROJECT_STATUS_LABELS[project.status]} tone={STATUS_TONES[project.status]} className="mt-1.5" />
             </View>
-            <Text className="text-sm text-muted dark:text-muted-dark">完成是什么样：{project.outcome}</Text>
-            <View className="flex-row items-center gap-2">
+            <Text className="-mt-1 font-sans text-sm leading-5 text-muted dark:text-muted-dark">完成是什么样：{project.outcome}</Text>
+            <View className="flex-row flex-wrap items-center gap-2">
               <Tag
                 label={project.hasOpenAction ? '有进行中的行动' : '缺少行动'}
                 tone={project.hasOpenAction ? 'accent' : 'danger'}
@@ -768,10 +773,11 @@ export default function ProjectDetailScreen() {
                 reversible); done/dropped (terminal) show no status/edit
                 buttons here — the weekly review decides them. */}
             {project.status === 'active' || project.status === 'on-hold' ? (
-              <View className="flex-row flex-wrap gap-2">
+              <View className="mt-1 flex-row flex-wrap gap-1.5 border-t border-border/60 pt-3 dark:border-border-dark/60">
                 <Button
                   label="编辑"
                   variant="secondary"
+                  size="sm"
                   onPress={() => {
                     setEditingActionId(null);
                     setShowEditProject(true);
@@ -780,7 +786,8 @@ export default function ProjectDetailScreen() {
                 {project.status === 'active' ? (
                   <Button
                     label="归档"
-                    variant="ghost"
+                    variant="quiet"
+                    size="sm"
                     onPress={() => void updateProject({ project, patch: { status: 'on-hold' } }).then((ok) => {
                       if (ok) reload();
                     })}
@@ -788,7 +795,8 @@ export default function ProjectDetailScreen() {
                 ) : (
                   <Button
                     label="恢复"
-                    variant="ghost"
+                    variant="quiet"
+                    size="sm"
                     onPress={() => void updateProject({ project, patch: { status: 'active' } }).then((ok) => {
                       if (ok) reload();
                     })}
@@ -798,6 +806,7 @@ export default function ProjectDetailScreen() {
                   <Button
                     label="确认删除项目？"
                     variant="secondary"
+                    size="sm"
                     onPress={() => {
                       setArmedProjectTrash(false);
                       void trashProject(project.id).then((ok) => {
@@ -808,7 +817,8 @@ export default function ProjectDetailScreen() {
                 ) : (
                   <Button
                     label="删除项目"
-                    variant="ghost"
+                    variant="quiet"
+                    size="sm"
                     onPress={() => setArmedProjectTrash(true)}
                   />
                 )}
@@ -831,9 +841,9 @@ export default function ProjectDetailScreen() {
             <Text className="mt-2 text-sm text-danger">{errorMessage(mutationError)}</Text>
           ) : null}
 
-          <View className="mt-3 flex-row items-center justify-between">
-            <Text className="text-base font-medium text-ink dark:text-ink-dark">进行中的行动</Text>
-            <Button label="＋ 添加行动" variant="secondary" onPress={() => setShowForm((value) => !value)} />
+          <View className="mb-1 mt-7 flex-row items-center justify-between pl-1">
+            <Text className="font-sans text-[13px] font-semibold text-ink dark:text-ink-dark">进行中的行动</Text>
+            <Button label="＋ 添加行动" variant="ghost" size="sm" className="-mr-2" onPress={() => setShowForm((value) => !value)} />
           </View>
 
           {showForm ? (
@@ -851,10 +861,11 @@ export default function ProjectDetailScreen() {
               <EmptyState
                 title="这个项目还没有进行中的行动"
                 hint="没有下一步行动的项目是回顾时的红灯 — 点「＋ 添加行动」。"
+                className="flex-initial rounded-2xl border border-dashed border-border py-8 dark:border-border-dark"
               />
             ) : (
               actions.map((action) => (
-                <Card key={action.id} className="gap-2">
+                <Card key={action.id} variant="outlined" className="gap-2.5 shadow-2xs">
                   {editingActionId === action.id ? (
                     <EditActionForm
                       action={action}
@@ -867,7 +878,7 @@ export default function ProjectDetailScreen() {
                     />
                   ) : (
                     <>
-                      <Text className="text-base text-ink dark:text-ink-dark">{action.title}</Text>
+                      <Text className="font-sans text-[15px] font-medium leading-snug text-ink dark:text-ink-dark">{action.title}</Text>
                       {action.note !== undefined && action.note !== null ? (
                         // Task 10-22: the note is Markdown — full block layout
                         // here, where the row IS the content (the Now list uses
@@ -879,25 +890,35 @@ export default function ProjectDetailScreen() {
                         <Tag label={`价值 ${action.value}`} />
                         <DeadlineChip deadline={action.deadline} now={now} />
                       </View>
-                      <View className="flex-row flex-wrap gap-2">
+                      <View className="flex-row flex-wrap items-center gap-1.5 pt-0.5">
                         <Button
-                          className="min-h-11"
                           label="专注"
-                          variant="secondary"
+                          variant="tinted"
+                          size="sm"
+                          leading={
+                            <Ionicons
+                              name="play"
+                              size={12}
+                              color={isDark ? colors.accentDark : colors.accent}
+                            />
+                          }
                           onPress={() => router.push(`/focus/${action.id}?kind=next`)}
                         />
                         <Button
                           label="完成"
                           variant="secondary"
+                          size="sm"
                           onPress={() => void complete({ actionKind: 'next', actionId: action.id }).then((ok) => {
                             if (ok) reload();
                           })}
                         />
-                        <Button label="稍后" variant="secondary" onPress={() => setSnoozeTarget(action.id)} />
-                        <Button label="编辑" variant="ghost" onPress={() => setEditingActionId(action.id)} />
+                        <Button label="稍后" variant="secondary" size="sm" onPress={() => setSnoozeTarget(action.id)} />
+                        <View className="flex-1" />
+                        <Button label="编辑" variant="quiet" size="sm" onPress={() => setEditingActionId(action.id)} />
                         <Button
                           label="搁置"
-                          variant="ghost"
+                          variant="quiet"
+                          size="sm"
                           onPress={() =>
                             void archive({ actionKind: 'next', actionId: action.id }).then(() => reload())
                           }
@@ -906,6 +927,7 @@ export default function ProjectDetailScreen() {
                           <Button
                             label="确认删除？"
                             variant="secondary"
+                            size="sm"
                             onPress={() => {
                               setArmedActionTrashId(null);
                               void trash({ actionKind: 'next', actionId: action.id }).then(reload);
@@ -914,7 +936,8 @@ export default function ProjectDetailScreen() {
                         ) : (
                           <Button
                             label="删除"
-                            variant="ghost"
+                            variant="quiet"
+                            size="sm"
                             onPress={() => setArmedActionTrashId(action.id)}
                           />
                         )}
@@ -927,11 +950,13 @@ export default function ProjectDetailScreen() {
           </View>
 
           {/* Project Habits section */}
-          <View className="mt-6 flex-row items-center justify-between">
-            <Text className="text-base font-medium text-ink dark:text-ink-dark">项目习惯</Text>
+          <View className="mb-1 mt-8 flex-row items-center justify-between pl-1">
+            <Text className="font-sans text-[13px] font-semibold text-ink dark:text-ink-dark">项目习惯</Text>
             <Button
               label="＋ 添加习惯"
-              variant="secondary"
+              variant="ghost"
+              size="sm"
+              className="-mr-2"
               onPress={() => setShowHabitForm((value) => !value)}
             />
           </View>
@@ -955,6 +980,7 @@ export default function ProjectDetailScreen() {
               <EmptyState
                 title="暂无项目习惯"
                 hint="这个项目还没有习惯 —— 点「＋ 添加习惯」建立 21 天挑战。"
+                className="flex-initial rounded-2xl border border-dashed border-border py-8 dark:border-border-dark"
               />
             ) : (
               habits.map((entry) => (
@@ -996,13 +1022,13 @@ export default function ProjectDetailScreen() {
           setShowForm(true);
           scrollViewRef.current?.scrollTo({ y: 180, animated: true });
         }}
-        className="absolute bottom-6 right-5 h-13 w-13 items-center justify-center rounded-full bg-accent shadow-xl active:scale-95 dark:bg-accent-dark md:hidden z-10"
+        className="absolute bottom-6 right-5 items-center justify-center rounded-full bg-accent shadow-xl active:scale-95 dark:bg-accent-dark md:hidden z-10"
         style={{
           width: 52,
           height: 52,
           borderRadius: 26,
           elevation: 6,
-          shadowColor: '#000',
+          shadowColor: isDark ? colors.canvasDark : colors.ink,
           shadowOffset: { width: 0, height: 4 },
           shadowOpacity: 0.25,
           shadowRadius: 6,

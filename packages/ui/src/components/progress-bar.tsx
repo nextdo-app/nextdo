@@ -22,7 +22,7 @@ export function ProgressBar({ value, className }: ProgressBarProps) {
       accessibilityRole="progressbar"
       accessibilityValue={{ min: 0, max: 1, now: clamped }}
       className={cn(
-        'h-1.5 w-full overflow-hidden rounded-full bg-border dark:bg-border-dark',
+        'h-1.5 w-full overflow-hidden rounded-full bg-border/80 dark:bg-border-dark',
         className,
       )}
     >

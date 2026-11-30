@@ -186,7 +186,9 @@ describe('QuickCaptureModal', () => {
     await waitFor(() => expect(onCaptured).toHaveBeenCalledWith(ITEM, null));
     expect(onAdd).toHaveBeenCalledTimes(1);
     expect(onAdd).toHaveBeenCalledWith(ITEM.title, null);
-    expect(input.props.value).toBe('');
+    // The clear follows the awaited capture; under load the re-render can land
+    // after onCaptured's callback, so wait for the rendered value.
+    await waitFor(() => expect(input.props.value).toBe(''));
   });
 
   it('keeps Shift+Enter available for multiline input', () => {
