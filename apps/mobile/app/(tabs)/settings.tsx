@@ -655,7 +655,7 @@ export default function SettingsScreen() {
         }}
         keyboardShouldPersistTaps="handled"
       >
-        <View className="mx-auto w-full max-w-2xl pb-12">
+        <View className="mx-auto w-full max-w-6xl pb-12">
         {/* Header block (matches the other tabs) */}
         <ScreenHeader title="设置" subtitle="设备与云同步。" className="mb-1" />
 

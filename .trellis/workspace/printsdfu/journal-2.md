@@ -819,3 +819,55 @@ Topics: [.trellis/spec/app/component-guidelines.md](../../spec/app/component-gui
 ### Testing
 
 - pnpm verify:web（lint/typecheck/91 mobile suites/1124 tests/build）通过；浏览器实测 /inbox /now /settings
+
+
+## Session 100: 底部标签栏尺寸统一
+<!-- trellis-session: v=3 fp=7a29b2286b7cf6e2 -->
+
+**Date**: 2026-11-30
+**Task**: 底部标签栏尺寸统一
+**Branch**: `main`
+
+### Summary
+
+用户反馈桌面端底部 5 个 tab 外框宽窄不一、图标视觉大小不一。label 统一最小宽度 44pt（不固定 width，系统大字体可扩展）；5 个 Ionicons 字号按字体墨迹测量逐个校准（几何均值≈17.5px）；component-guidelines 补充尺寸统一规范。
+Topics: [.trellis/spec/app/component-guidelines.md](../../spec/app/component-guidelines.md)
+
+### Main Changes
+
+- apps/mobile/app/(tabs)/_layout.tsx 新增 TAB_ICON_SIZE / TAB_LABEL_WIDTH，label 设 minWidth 44 + textAlign center，五个 tabBarIcon 使用校准字号
+- .trellis/spec/app/component-guidelines.md 底部标签栏尺寸统一规范
+
+### Git Commits
+
+(No associated commits)
+
+### Testing
+
+- pnpm verify:web 全绿（91 suites / 1124 tests，web 构建成功）；生产构建 4180 浏览器实测：桌面 5 个 tab 内容块均 80×28、手机均 44×42，图标墨迹几何均值 17.39–17.53px
+
+
+## Session 101: 主 Tab 页面内容宽度统一
+<!-- trellis-session: v=3 fp=71762c2d3cf6aad8 -->
+
+**Date**: 2026-11-30
+**Task**: 主 Tab 页面内容宽度统一
+**Branch**: `main`
+
+### Summary
+
+用户引用设置页（672px）与 Now 页（1152px）的内容容器，指出真正的问题是 5 个主 Tab 页面内容宽度不一致（上一轮误改为底部导航栏尺寸）。经确认统一到 max-w-6xl（1152px）：收件箱 / 项目 / 回顾从 max-w-3xl、设置从 max-w-2xl 改为 max-w-6xl，Now 原本已是 max-w-6xl；二级页面保持 max-w-3xl。component-guidelines 的内容宽度规范同步更新。
+Topics: [.trellis/spec/app/component-guidelines.md](../../spec/app/component-guidelines.md)
+
+### Main Changes
+
+- apps/mobile/app/(tabs)/inbox.tsx、projects.tsx、review.tsx 主容器 max-w-3xl→max-w-6xl；settings.tsx max-w-2xl→max-w-6xl
+- .trellis/spec/app/component-guidelines.md 主 Tab 页面统一 max-w-6xl
+
+### Git Commits
+
+(No associated commits)
+
+### Testing
+
+- pnpm verify:web 全绿（91 suites / 1124 tests，web 构建成功）；生产构建 4180 浏览器实测：五个主 Tab 容器均为 1152px、x=64；手机 390px 视口内容宽 358px

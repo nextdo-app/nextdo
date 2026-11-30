@@ -298,7 +298,7 @@ export default function InboxScreen() {
       style={{ paddingTop: topPadding }}
       className="relative w-full flex-1 bg-canvas px-4 dark:bg-canvas-dark lg:px-8"
     >
-      <View className="mx-auto w-full max-w-3xl flex-1">
+      <View className="mx-auto w-full max-w-6xl flex-1">
       {/* Header block (design §2) */}
       <ScreenHeader title="清空大脑" subtitle="先记下来，不用现在想清楚。" />
 

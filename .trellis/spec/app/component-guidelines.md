@@ -164,7 +164,7 @@
 ## 桌面端视口与导航规范（Desktop / Web Layout）
 
 - 所有视口（手机、平板、Web / Tauri）统一使用底部标签栏，桌面端不得改用左侧导航栏。`app/(tabs)/_layout.tsx` 始终保留 `<Tabs>` 导航器；不得在运行时把 `Tabs` 换成 `<Slot />`（会破坏导航状态，窗口缩放时黑屏）。
-- 主内容列使用可读宽度上限并在内容区居中（列表页与二级页面 `max-w-3xl`；设置页 `max-w-2xl`；Now 宽屏主列与右栏合计 `max-w-6xl`），不横向拉满。桌面端页面水平内边距 32，手机 16。
+- 主内容列在内容区居中，五个主 Tab 页面统一使用 `max-w-6xl`（收件箱 / 现在 / 项目 / 回顾 / 设置，桌面端 1152px），切换 Tab 时内容左右边界不跳动；二级页面统一 `max-w-3xl`。不横向拉满。桌面端页面水平内边距 32，手机 16。
 - Now 页在 ≥ 1280px 时使用两栏：主行动列 + 224px 可折叠右栏（执行池概览、已完成 / 资料库入口、习惯摘要）。右上角按钮收起右栏后，右栏内容回到主列。1024–1279px 内容为单列。
 - 断点常量在 `apps/mobile/lib/use-is-desktop.ts`（`DESKTOP_MIN_WIDTH` / `WIDE_DESKTOP_MIN_WIDTH`）。
 
@@ -181,6 +181,7 @@
 - **嵌套可点击**：一个 `Pressable` 里不得再放 `Pressable`（Web 上会渲染成 `<button>` 套 `<button>`，React 报 hydration 错误）。卡片内的「去处理」类提示做成纯视觉元素，点击冒泡给卡片。
 - **Web 全局样式**：选区颜色、细滚动条、键盘焦点环由 `lib/web-polish-styles.ts` 在根布局运行时注入。Web 构建是 `output: "single"`，`app/+html.tsx` 不参与产物（静态 `index.html` 由 `scripts/post-export-web.mjs` 修补），不要把这类样式写进 `+html.tsx`。
 - **底部标签栏高度**：React Navigation 的 tab 项四周有 5pt 内边距，图标框高 28pt，标签行高 14pt。底栏高度不得低于 `66 + insets.bottom`（`paddingTop: 4`），否则标签被压扁并裁掉下半截。
+- **底部标签栏尺寸统一**：五个 tab 的标签槽位用统一的最小宽度 44pt（`tabBarLabelStyle.minWidth`，不用固定 `width`，系统大字体时标签可扩展而不被截断），否则「收件箱」三个字会让它在桌面宽屏（标签在图标右侧）比其余 tab 宽 11px。图标字号要按 Ionicons 字形的墨迹范围逐个校准（`_layout.tsx` 的 `TAB_ICON_SIZE`，统一到几何均值 ≈17.5px），不得五个都写同一个 `size`：同一字号下 `folder` 与 `settings` 的视觉高差近 3px。
 - **字重**：Web 端为 Epilogue / Plus Jakarta Sans 注册了 500 / 600 / 700 的独立 FontFace（`hooks/use-app-fonts.ts`），`font-semibold` / `font-bold` 不再由浏览器合成假粗体。
 
 ## Cloud sync (Settings tab, `apps/mobile/app/(tabs)/settings.tsx`)
