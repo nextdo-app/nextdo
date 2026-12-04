@@ -20,11 +20,20 @@ const TONE_BY_STATUS: Record<Exclude<DeadlineStatus, 'none'>, TagTone> = {
 export interface DeadlineChipProps {
   deadline?: string | null;
   now: Date;
+  /** Names whose deadline this is when two chips share a row (「行动」 next
+   *  to a project's own chip) — the wording itself stays `formatDeadline`. */
+  prefix?: string;
 }
 
 /** Renders nothing when there is no deadline — an empty chip is just noise. */
-export function DeadlineChip({ deadline, now }: DeadlineChipProps) {
+export function DeadlineChip({ deadline, now, prefix }: DeadlineChipProps) {
   const status = deadlineStatus(deadline, now);
   if (status === 'none') return null;
-  return <Tag label={formatDeadline(deadline, now)} tone={TONE_BY_STATUS[status]} />;
+  const label = formatDeadline(deadline, now);
+  return (
+    <Tag
+      label={prefix === undefined ? label : `${prefix} · ${label}`}
+      tone={TONE_BY_STATUS[status]}
+    />
+  );
 }

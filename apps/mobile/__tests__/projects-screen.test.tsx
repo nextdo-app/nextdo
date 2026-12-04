@@ -444,15 +444,16 @@ beforeEach(() => {
 });
 
 describe('Projects tab', () => {
-  it('renders the header, subtitle, active count and the three filter chips with counts', async () => {
+  it('renders the header, subtitle and the three filter chips with counts', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/projects' });
 
     await waitFor(() => expect(screen.getByText('论文实验')).toBeTruthy());
     expect(
       screen.getByText('需要多个行动才能完成的具体结果。每个进行中的项目都应有一个明确的下一步。'),
     ).toBeTruthy();
-    // Header count chip (n 进行中) — 3 active projects.
-    expect(screen.getByText('3 进行中')).toBeTruthy();
+    // The active count lives on the 进行中 filter chip only — the header
+    // carries no second copy of it.
+    expect(screen.queryByText('3 进行中')).toBeNull();
     // Filter chips: 进行中 3 / 无下一步 1 (p-3) / 已归档 1 (p-4).
     expect(screen.getByText('进行中 3')).toBeTruthy();
     expect(screen.getByText('无下一步 1')).toBeTruthy();
@@ -478,6 +479,23 @@ describe('Projects tab', () => {
     // the project and action chips must never describe the same instant two
     // different ways).
     expect(screen.getByText(formatDeadline(daysFromNow(3), new Date()))).toBeTruthy();
+  });
+
+  it('the header repeats no deadline the next-action sub-card already shows; a different action deadline is prefixed 行动', async () => {
+    const p1 = dataRef.cards[0]!;
+    const p1NextDeadline = (p1.nextAction as { deadline: string }).deadline;
+    // p-1: the soonest open deadline IS its next action's (the usual case).
+    dataRef.cards[0] = { ...p1, earliestOpenDeadline: p1NextDeadline };
+    // p-2: an earlier deadline on an open action that is not the next one.
+    const otherActionDeadline = daysFromNow(2);
+    dataRef.cards[1] = { ...dataRef.cards[1]!, earliestOpenDeadline: otherActionDeadline };
+    renderRouter('app', { initialUrl: '/(tabs)/projects' });
+
+    await waitFor(() => expect(screen.getByText('论文实验')).toBeTruthy());
+    expect(screen.getAllByText(formatDeadline(p1NextDeadline, new Date()))).toHaveLength(1);
+    // Only p-2 carries a header action chip — p-1's is already in its sub-card.
+    expect(screen.getAllByText(/^行动 · /)).toHaveLength(1);
+    expect(screen.getByText(`行动 · ${formatDeadline(otherActionDeadline, new Date())}`)).toBeTruthy();
   });
 
   it('the filter chips switch between 进行中 / 无下一步 / 已归档', async () => {
@@ -537,6 +555,25 @@ describe('Projects tab', () => {
         expect.objectContaining({ title: '写周报自动化', outcome: '脚本自动汇总', value: 3, status: 'active' }),
       ),
     );
+  });
+
+  it('a failed project create keeps the form open with the input and the error', async () => {
+    mockedAddProject.mockRejectedValueOnce(new Error('disk full'));
+    renderRouter('app', { initialUrl: '/(tabs)/projects' });
+    await waitFor(() => expect(screen.getByText('＋ 新建项目（明确具体成果）')).toBeTruthy());
+    fireEvent.press(screen.getByText('＋ 新建项目（明确具体成果）'));
+
+    fireEvent.changeText(screen.getByPlaceholderText('项目标题'), '写周报自动化');
+    fireEvent.changeText(screen.getByPlaceholderText('完成是什么样（结果）'), '脚本自动汇总');
+    fireEvent.press(screen.getByText('创建'));
+
+    await waitFor(() => expect(mockedAddProject).toHaveBeenCalledTimes(1));
+    // The form is still there, with what the user typed and the reason —
+    // closing it would unmount the only place the error is shown.
+    await waitFor(() => expect(screen.getByText(/disk full/)).toBeTruthy());
+    expect(screen.getByDisplayValue('写周报自动化')).toBeTruthy();
+    expect(screen.getByDisplayValue('脚本自动汇总')).toBeTruthy();
+    expect(screen.queryByText('＋ 新建项目（明确具体成果）')).toBeNull();
   });
 });
 
@@ -680,6 +717,22 @@ describe('Project detail', () => {
         expect.objectContaining({ reminderAt: [] }),
       ),
     );
+  });
+
+  it('a failed action create keeps the add form open with the input and the error', async () => {
+    mockedAddNextAction.mockRejectedValueOnce(new Error('disk full'));
+    renderRouter('app', { initialUrl: '/projects/p-1' });
+    await waitFor(() => expect(screen.getByText('＋ 添加行动')).toBeTruthy());
+    fireEvent.press(screen.getByText('＋ 添加行动'));
+
+    fireEvent.changeText(screen.getByPlaceholderText('下一步行动（具体的、单步的）'), '整理实验数据');
+    fireEvent.press(screen.getByText('30'));
+    fireEvent.press(screen.getByText('添加'));
+
+    await waitFor(() => expect(mockedAddNextAction).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText(/disk full/)).toBeTruthy());
+    // The form is still mounted with what the user typed.
+    expect(screen.getByDisplayValue('整理实验数据')).toBeTruthy();
   });
 
   it('a picked deadline is stored as that local day\'s end-of-day ISO', async () => {

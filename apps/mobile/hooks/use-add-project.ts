@@ -22,7 +22,9 @@ export interface AddProjectArgs {
 }
 
 export interface UseAddProjectResult {
-  add: (args: AddProjectArgs) => Promise<void>;
+  /** Resolves `true` once the row is written; `false` when the write failed
+   *  (the reason is in `error`) — the form keeps its input on `false`. */
+  add: (args: AddProjectArgs) => Promise<boolean>;
   error: string | null;
 }
 
@@ -33,7 +35,7 @@ export function useAddProject(): UseAddProjectResult {
   const [error, setError] = useState<string | null>(null);
 
   const add = useCallback(
-    async (args: AddProjectArgs) => {
+    async (args: AddProjectArgs): Promise<boolean> => {
       const nowIso = toIso(now);
       const project = {
         id: ulid(now),
@@ -51,9 +53,11 @@ export function useAddProject(): UseAddProjectResult {
       try {
         await addProject(db, project);
         setError(null);
+        return true;
       } catch (err: unknown) {
         logger.error('project create failed', err instanceof Error ? err : new Error(String(err)));
         setError(err instanceof Error ? err.message : String(err));
+        return false;
       }
     },
     [db, now],

@@ -520,7 +520,7 @@ function CaptureDock({ onPress, hint }: { onPress: () => void; hint: boolean }) 
     >
       {hint ? (
         <Text accessibilityLiveRegion="polite" className="mb-2 text-xs text-ink dark:text-ink-dark">
-          已记入收集箱 · 专注继续
+          已记入收件箱 · 专注继续
         </Text>
       ) : null}
       <Pressable

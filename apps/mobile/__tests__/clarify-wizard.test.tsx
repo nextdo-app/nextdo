@@ -233,6 +233,16 @@ describe('WizardBody — quick action', () => {
     expect(screen.getByText('已整理为「下一步行动」')).toBeTruthy();
   });
 
+  it('a custom estimate counts once the box loses focus, without pressing Enter', async () => {
+    renderWizard();
+    const custom = screen.getByLabelText('自定义预估时长（分钟）');
+    fireEvent.changeText(custom, '45');
+    fireEvent(custom, 'blur');
+    fireEvent.press(screen.getByText('保存行动'));
+    await waitFor(() => expect(mockedApplyClarify).toHaveBeenCalledTimes(1));
+    expect(mockedApplyClarify.mock.calls[0][1].target).toMatchObject({ estMinutes: 45 });
+  });
+
   it('shows required-field errors without writing and preserves input on save failure', async () => {
     mockedApplyClarify.mockRejectedValueOnce(new ValidationNextdoError('clarify.est-minutes', 'bad estimate'));
     renderWizard();
@@ -940,7 +950,7 @@ describe('WizardBody — done step (explicit exits, no auto-back)', () => {
     await walkToDone(true);
 
     expect(screen.getByText('待澄清列表已清空')).toBeTruthy();
-    fireEvent.press(screen.getByText('返回收集箱'));
+    fireEvent.press(screen.getByText('返回收件箱'));
     expect(router.back).toHaveBeenCalled();
   });
 

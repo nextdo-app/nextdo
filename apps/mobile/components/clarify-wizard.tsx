@@ -6,7 +6,7 @@
  * Layout, top to bottom (no AI suggestion card — R4):
  * 1. header row: status Tag (正在澄清 / 重新明晰) + the back button;
  * 2. item title card: `defaultTitle` (display type) + the meta line
- *    (clarify: 收录于 {date} · 收集箱; reclarify: 已有行动);
+ *    (clarify: 收录于 {date} · 收件箱; reclarify: 已有行动);
  * 3. progress line: 步骤 n/m + ProgressBar + pct (n = min(depth+1,
  *    PROGRESS_MAX[mode]); the preview step shows 决策摘要预览 at 100% — it
  *    is the form's confirmation phase, not a step of its own);
@@ -98,24 +98,50 @@ const VALUE_CHIPS: Value[] = [1, 2, 3, 4, 5];
 const CLARIFY_CHAIN: readonly QuestionId[] = ['q1', 'q1b', 'q2', 'q2b', 'q2c', 'q3', 'q3b', 'q4', 'q5'];
 const RECLARIFY_CHAIN: readonly QuestionId[] = ['q2', 'q2b', 'q2c', 'q3', 'q3b', 'q4', 'q5'];
 
+/** The custom-minutes box, drawn as one more chip (same h-8 pill) rather
+ *  than a full-size form input that towered over the row. Its own class
+ *  string: `cn()` does not merge, so INPUT_CLASS's padding/radius would win
+ *  over any override by stylesheet order. */
+const EST_CUSTOM_CLASS =
+  'h-8 w-24 rounded-full border px-3 text-center font-sans text-sm placeholder:text-muted focus:border-accent dark:placeholder:text-muted-dark dark:focus:border-accent-dark';
+
 /** The quick-pick minute estimates (design.md §4.3) + a custom box. */
 function EstPicker({ value, onSelect }: { value: number | null; onSelect: (minutes: number) => void }) {
   const [custom, setCustom] = useState('');
+  const customActive = value !== null && !EST_CHIPS.includes(value) && custom.trim() !== '';
+  const commitCustom = () => {
+    const parsed = Number(custom);
+    if (Number.isFinite(parsed) && parsed >= 1) onSelect(Math.round(parsed));
+  };
   return (
     <View className="flex-row flex-wrap items-center gap-2">
       {EST_CHIPS.map((chip) => (
-        <Chip key={chip} label={`${chip} 分钟`} active={value === chip} onPress={() => onSelect(chip)} />
+        <Chip
+          key={chip}
+          label={`${chip} 分钟`}
+          active={value === chip}
+          onPress={() => {
+            setCustom('');
+            onSelect(chip);
+          }}
+        />
       ))}
       <TextInput
-        className={cn(INPUT_CLASS, 'h-11 w-24 flex-row items-center p-2')}
+        accessibilityLabel="自定义预估时长（分钟）"
+        className={cn(
+          EST_CUSTOM_CLASS,
+          customActive
+            ? 'border-accent bg-accent-soft text-accent dark:border-accent-dark dark:bg-accent-soft-dark dark:text-accent-dark'
+            : 'border-border bg-surface text-ink dark:border-border-dark dark:bg-surface-dark dark:text-ink-dark',
+        )}
         placeholder="自定义"
         keyboardType="number-pad"
         value={custom}
         onChangeText={setCustom}
-        onSubmitEditing={() => {
-          const parsed = Number(custom);
-          if (Number.isFinite(parsed) && parsed >= 1) onSelect(Math.round(parsed));
-        }}
+        // Blur commits too: typing 45 and tapping 保存 without Enter used to
+        // leave the estimate unset.
+        onSubmitEditing={commitCustom}
+        onBlur={commitCustom}
       />
     </View>
   );
@@ -297,7 +323,7 @@ function BatchNextActions({ currentId, onDone }: { currentId: string; onDone: ()
         <Text className="text-center font-sans text-sm text-muted dark:text-muted-dark">
           待澄清列表已清空
         </Text>
-        <Button label="返回收集箱" onPress={onDone} />
+        <Button label="返回收件箱" onPress={onDone} />
       </>
     );
   }
@@ -328,7 +354,7 @@ export interface WizardBodyProps {
    *  marks the Q2b "current" project. */
   currentProjectId: string | null;
   /** Clarify only: the inbox item's capturedAt (the title card's meta
-   *  line) — null renders "收集箱" without a date. */
+   *  line) — null renders "收件箱" without a date. */
   capturedAt: string | null;
   /** Clarify batch mode (#58): the done step offers [澄清下一条] over the
    *  remaining pending items instead of [再记一条]. */
@@ -482,8 +508,8 @@ export function WizardBody({
     mode === 'reclarify'
       ? '已有行动'
       : capturedAt !== null
-        ? `收录于 ${formatLocalDate(capturedAt)} · 收集箱`
-        : '收集箱';
+        ? `收录于 ${formatLocalDate(capturedAt)} · 收件箱`
+        : '收件箱';
   const errorText = state.step === 'form' ? state.error : null;
   // Web deep-load fallback (no parent in the stack): clarify was pushed from
   // the inbox tab, reclarify from now / the daily review — now is the home
