@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 101
-- **Last Active**: 2026-11-30
+- **Total Sessions**: 103
+- **Last Active**: 2026-12-04
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~873 | Active |
+| `journal-2.md` | ~934 | Active |
 | `journal-1.md` | ~1990 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,8 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 103 | 2026-12-04 | UI 优化：项目卡片、项目详情、澄清时长、今日回顾与设置通知排版 | - | `main` |
+| 102 | 2026-12-04 | 主页面逻辑修复：Now 原地速记、表单失败保留输入、收件箱命名统一 | - | `main` |
 | 101 | 2026-11-30 | 主 Tab 页面内容宽度统一 | - | `main` |
 | 100 | 2026-11-30 | 底部标签栏尺寸统一 | - | `main` |
 | 99 | 2026-11-30 | 桌面端导航改回底部标签栏 | - | `main` |

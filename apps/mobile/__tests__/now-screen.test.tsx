@@ -64,6 +64,8 @@ const trashCalls: { count: number; args: unknown[] } = { count: 0, args: [] };
 // Counts `archiveActionToSomeday` calls — the menu row parks the action the
 // sheet was opened for, without trashing it.
 const archiveCalls: { count: number; args: unknown[] } = { count: 0, args: [] };
+// Records `addInboxItem` — the header's 快速记录 captures without leaving Now.
+const captureCalls: { items: Record<string, unknown>[] } = { items: [] };
 // Counts the habit READS (`useHabits` re-reads on mount, on focus and on
 // `reload()`). The success-path test can assert the rendered counters
 // changed, but the FAILURE path renders identically whether or not a
@@ -172,6 +174,10 @@ jest.mock('@nextdo/db', () => {
     archiveActionToSomeday: async (_db: unknown, args: unknown) => {
       archiveCalls.count += 1;
       archiveCalls.args.push(args);
+    },
+    addInboxItem: async (_db: unknown, item: Record<string, unknown>) => {
+      captureCalls.items.push(item);
+      return item;
     },
     listProjects: async () => projectsRef.current,
     listNextActions: async () => {
@@ -405,6 +411,7 @@ beforeEach(() => {
   trashCalls.args = [];
   archiveCalls.count = 0;
   archiveCalls.args = [];
+  captureCalls.items = [];
   habitReads.habits = 0;
   habitReads.days = 0;
   contextReads.count = 0;
@@ -645,6 +652,37 @@ describe('Now screen', () => {
     expect(screen.getByText(/去收件箱捕获一条/)).toBeTruthy();
     // An empty execution pool must not make completed work unreachable.
     expect(screen.getByText('已完成行动')).toBeTruthy();
+  });
+
+  it('快速记录 captures into the inbox in place, without leaving Now', async () => {
+    setPool([nextAction({ id: 'only', title: '唯一行动', value: 3 })]);
+    const view = renderRouter('app', { initialUrl: '/(tabs)/now' });
+    await waitFor(() => expect(screen.getByText('唯一行动')).toBeTruthy());
+
+    fireEvent.press(screen.getByLabelText('快速记录'));
+    fireEvent.changeText(screen.getByPlaceholderText(/记下任何事/), '想到要买咖啡豆');
+    fireEvent.press(screen.getByText('记录'));
+
+    await waitFor(() => expect(captureCalls.items).toHaveLength(1));
+    expect(captureCalls.items[0]).toMatchObject({ title: '想到要买咖啡豆' });
+    // The save confirms in place; the recommendation stays on screen.
+    await waitFor(() => expect(screen.getByText(/已记入收件箱/)).toBeTruthy());
+    expect(view.getPathname()).toBe('/now');
+    expect(screen.getByText('唯一行动')).toBeTruthy();
+  });
+
+  it('快速记录 → 记录并澄清 saves, then opens the Clarify wizard for the new item', async () => {
+    setPool([nextAction({ id: 'only', title: '唯一行动', value: 3 })]);
+    const view = renderRouter('app', { initialUrl: '/(tabs)/now' });
+    await waitFor(() => expect(screen.getByText('唯一行动')).toBeTruthy());
+
+    fireEvent.press(screen.getByLabelText('快速记录'));
+    fireEvent.changeText(screen.getByPlaceholderText(/记下任何事/), '准备季度汇报');
+    fireEvent.press(screen.getByText('记录并澄清'));
+
+    await waitFor(() => expect(captureCalls.items).toHaveLength(1));
+    const id = captureCalls.items[0]?.id as string;
+    await waitFor(() => expect(view.getPathname()).toBe(`/clarify/${id}`));
   });
 
   it('shows the optional 资料库 entry by default', async () => {

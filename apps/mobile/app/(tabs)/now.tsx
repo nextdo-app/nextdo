@@ -37,6 +37,7 @@ import { useSnoozeAction } from '@/hooks/use-snooze-action';
 import { useTrashAction } from '@/hooks/use-trash-action';
 import { useArchiveAction } from '@/hooks/use-archive-action';
 import { useCompleteAction } from '@/hooks/use-complete-action';
+import { useAddInboxItem } from '@/hooks/use-add-inbox-item';
 import { useHabits, type HabitWithProgress } from '@/hooks/use-habits';
 import { useProjectTitles } from '@/hooks/use-project-titles';
 import { useReferenceLibrarySettings } from '@/hooks/use-reference-library-settings';
@@ -47,6 +48,8 @@ import { DISPLAY_REASON_CODES, FILTER_RULE_LABELS, REASON_LABELS } from '@/lib/r
 import { KIND_LABELS } from '@/lib/kind-labels';
 import { formatLocalDateTime } from '@/lib/format';
 import { focusHref } from '@/lib/action-links';
+import { clarifyHrefWithSchedule } from '@/lib/capture-link';
+import { QuickCaptureModal } from '@/components/quick-capture-modal';
 import { SnoozeSheet } from '@/components/snooze-sheet';
 import { useSwipeReveal } from '@/hooks/use-swipe-reveal';
 import { DeadlineChip } from '@/components/deadline-chip';
@@ -146,18 +149,21 @@ const FIELD_HIT_SLOP = { top: 6, bottom: 6 } as const;
 
 /**
  * Top header matching stitch_scene_design/_1:
- * Title "现在", subtitle, and the quick capture button. On a wide window the
- * rail toggle sits beside the capture button, so a collapsed rail can always
- * be reopened.
+ * Title "现在", subtitle, and the quick capture button. The button opens the
+ * capture modal over this screen — a thought gets written down without
+ * leaving the recommendation. On a wide window the rail toggle sits beside
+ * the capture button, so a collapsed rail can always be reopened.
  */
 function TopHeader({
   showRailToggle = false,
   railCollapsed = false,
   onToggleRail,
+  onQuickCapture,
 }: {
   showRailToggle?: boolean;
   railCollapsed?: boolean;
   onToggleRail?: () => void;
+  onQuickCapture: () => void;
 }) {
   const { isDark } = useAppTheme();
   const muted = isDark ? colors.mutedDark : colors.muted;
@@ -187,7 +193,7 @@ function TopHeader({
             accessibilityRole="button"
             accessibilityLabel="快速记录"
             hitSlop={CHIP_HIT_SLOP}
-            onPress={() => router.push('/inbox')}
+            onPress={onQuickCapture}
             className={HEADER_ICON_BUTTON}
           >
             <Ionicons name="add" size={18} color={muted} />
@@ -846,6 +852,7 @@ export default function NowScreen() {
   const { trash, error: trashError } = useTrashAction();
   const { archive, error: archiveError } = useArchiveAction();
   const { complete, error: completeError } = useCompleteAction();
+  const { add: addInboxItem, error: captureError } = useAddInboxItem();
   const { data: habitRows, error: habitError, reload: reloadHabits } = useHabits(now);
 
   const isFirstHabitFocusRef = useRef(true);
@@ -883,6 +890,15 @@ export default function NowScreen() {
     windowEnd: string;
   } | null>(null);
   const [isListExpanded, setIsListExpanded] = useState(true);
+  const [showQuickCapture, setShowQuickCapture] = useState(false);
+  /** Brief 「已记入收件箱」 confirmation after a plain [记录] — the modal
+   *  closes, so without it the save leaves no trace on this screen. */
+  const [capturedHint, setCapturedHint] = useState(false);
+  useEffect(() => {
+    if (!capturedHint) return;
+    const timer = setTimeout(() => setCapturedHint(false), 2400);
+    return () => clearTimeout(timer);
+  }, [capturedHint]);
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const topPadding = useScreenTopPadding();
   const isDesktop = useIsDesktop();
@@ -1114,10 +1130,27 @@ export default function NowScreen() {
           showRailToggle={isWideDesktop}
           railCollapsed={isRailCollapsed}
           onToggleRail={() => setIsRailCollapsed((prev) => !prev)}
+          onQuickCapture={() => setShowQuickCapture(true)}
         />
 
         <View className={cn(showRail ? 'flex-row items-start gap-8' : 'gap-4')}>
           <View className={cn('min-w-0', showRail ? 'flex-1 gap-4' : 'gap-4')}>
+        {capturedHint ? (
+          <View className="flex-row items-center gap-1.5 px-1">
+            <Ionicons
+              name="checkmark-circle"
+              size={14}
+              color={isDark ? colors.accentDark : colors.accent}
+            />
+            <Text
+              accessibilityLiveRegion="polite"
+              className="font-sans text-xs text-ink dark:text-ink-dark"
+            >
+              已记入收件箱，稍后在收件箱澄清
+            </Text>
+          </View>
+        ) : null}
+
         {/* Filter and Context Card — Primary Engine Input */}
         <FilterContextCard settings={settings} update={update} />
 
@@ -1560,6 +1593,21 @@ export default function NowScreen() {
         visible={editingCalendar !== null}
         onClose={() => setEditingCalendar(null)}
         onSaved={() => setEditingCalendar(null)}
+      />
+
+      <QuickCaptureModal
+        visible={showQuickCapture}
+        onClose={() => setShowQuickCapture(false)}
+        onAdd={addInboxItem}
+        onCaptured={() => {
+          setShowQuickCapture(false);
+          setCapturedHint(true);
+        }}
+        onCapturedAndClarify={(item, schedule) => {
+          setShowQuickCapture(false);
+          router.push(clarifyHrefWithSchedule(item.id, schedule));
+        }}
+        error={captureError}
       />
 
       <HabitWindowConfirmModal

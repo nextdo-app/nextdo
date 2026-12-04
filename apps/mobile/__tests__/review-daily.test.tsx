@@ -256,7 +256,7 @@ describe('daily review — submit', () => {
     fireEvent.press(screen.getAllByText('安排到明日')[1]!);
     fireEvent.press(screen.getAllByText('选择排期日期')[2]!);
     fireEvent.press(screen.getByText('选择未来日期'));
-    expect(screen.getByText('排期到 2099-09-25 08:00')).toBeTruthy();
+    expect(screen.getByText('已选：排期到 2099-09-25 08:00')).toBeTruthy();
     fireEvent.press(screen.getAllByText('暂不处理')[3]!);
     fireEvent.press(screen.getByText('提交回顾'));
     await waitFor(() => expect(mockedSubmit).toHaveBeenCalledTimes(1));

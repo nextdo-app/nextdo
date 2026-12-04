@@ -48,6 +48,9 @@ function resolveSkipRows(
   });
 }
 
+/** Phones: half-width cells → a 2×2 grid; md+: natural width in one row. */
+const DECISION_BUTTON_CLASS = 'grow basis-5/12 md:grow-0 md:basis-auto';
+
 export default function DailyReviewScreen() {
   const { data, error, reload } = useDailyReviewData();
   const now = useAppClock();
@@ -196,11 +199,11 @@ export default function DailyReviewScreen() {
             <Tag label={`今日完成 ${snapshot.completedToday.length} 项`} tone="accent" />
           </View>
           <View className="flex-row flex-wrap gap-2">
-            <Button label="整理收件箱" variant="secondary" onPress={() => router.push('/(tabs)/inbox')} />
-            <Button label="查看等待事项" variant="secondary" onPress={() => router.push('/waiting')} />
-            <Button label="查看习惯记录" variant="secondary" onPress={() => router.push('/habits')} />
+            <Button label="整理收件箱" variant="secondary" size="sm" onPress={() => router.push('/(tabs)/inbox')} />
+            <Button label="查看等待事项" variant="secondary" size="sm" onPress={() => router.push('/waiting')} />
+            <Button label="查看习惯记录" variant="secondary" size="sm" onPress={() => router.push('/habits')} />
           </View>
-          <Text className="text-sm font-medium text-ink dark:text-ink-dark">今日完成的事项</Text>
+          <Text className="text-xs font-medium text-muted dark:text-muted-dark">今日完成的事项</Text>
           {data.completed.length === 0 ? <Text className="text-sm text-muted dark:text-muted-dark">今天还没有完成记录。</Text> : data.completed.map((entry) => (
             <Text key={entry.id} className="text-sm text-ink dark:text-ink-dark">
               {entry.title} · {entry.kind === 'do_now' ? '即时完成' : KIND_LABELS[entry.kind]}
@@ -230,10 +233,12 @@ export default function DailyReviewScreen() {
 
         {/* 未完成行动（决策区） */}
         <View className="gap-2">
-          <Text className="text-base font-medium text-ink dark:text-ink-dark">
+          <Text className="pl-1 text-[13px] font-semibold text-ink dark:text-ink-dark">
             未完成的行动（{stillOpen.length}）
           </Text>
-          <Text className="text-sm text-muted dark:text-muted-dark">安排到明日：明天 08:00 恢复推荐并提醒。暂不处理：仅保存本次选择，不改变行动状态。</Text>
+          <Text className="pl-1 text-xs leading-5 text-muted dark:text-muted-dark">
+            安排到明日：明天 08:00 恢复推荐并提醒。选择排期日期：在所选那天的当地 08:00 恢复。暂不处理：仅保存本次选择，不改变行动状态。
+          </Text>
           {stillOpen.length === 0 ? (
             <Card>
               <Text className="text-sm text-muted dark:text-muted-dark">没有未完成的行动 — 直接提交即可。</Text>
@@ -243,14 +248,21 @@ export default function DailyReviewScreen() {
               const choice = choices[action.id] ?? NONE;
               const hint = dateHints[action.id];
               return (
-                <Card key={action.id} className="gap-2">
-                  <View className="flex-row items-center gap-2">
-                    <Text className="flex-1 text-base text-ink dark:text-ink-dark">{action.title}</Text>
+                <Card key={action.id} variant="outlined" className="gap-3 shadow-2xs">
+                  <View className="flex-row items-start gap-2">
+                    <Text className="flex-1 text-[15px] font-medium leading-snug text-ink dark:text-ink-dark">{action.title}</Text>
                     <Tag label={`${action.estMinutes} 分钟`} />
                   </View>
-                  <View className="flex-row flex-wrap gap-2">
+                  {/* The four mutually exclusive decisions in one row (an
+                      equal-width 2×2 grid on phones, so none is stranded on a
+                      line of its own) — the date pick used to be a separate
+                      full-width button under a label, the heaviest control
+                      on the card. */}
+                  <View className="flex-row flex-wrap items-center gap-1.5">
                     <Button
                       label="已完成"
+                      size="sm"
+                      className={DECISION_BUTTON_CLASS}
                       variant={choice.type === 'completed' ? 'primary' : 'secondary'}
                       onPress={() =>
                         setChoice(action.id, choice.type === 'completed' ? NONE : { type: 'completed' })
@@ -258,28 +270,37 @@ export default function DailyReviewScreen() {
                     />
                     <Button
                       label="安排到明日"
+                      size="sm"
+                      className={DECISION_BUTTON_CLASS}
                       variant={choice.type === 'tomorrow' ? 'primary' : 'secondary'}
                       onPress={() =>
                         setChoice(action.id, choice.type === 'tomorrow' ? NONE : { type: 'tomorrow' })
                       }
                     />
                     <Button
+                      label="选择排期日期"
+                      size="sm"
+                      className={DECISION_BUTTON_CLASS}
+                      variant={choice.type === 'rescheduled' ? 'primary' : 'secondary'}
+                      onPress={() => setDatePickerId(action.id)}
+                    />
+                    <Button
                       label="暂不处理"
-                      variant={choice.type === 'skipped' ? 'primary' : 'ghost'}
+                      size="sm"
+                      className={DECISION_BUTTON_CLASS}
+                      variant={choice.type === 'skipped' ? 'primary' : 'secondary'}
                       onPress={() => setChoice(action.id, choice.type === 'skipped' ? NONE : { type: 'skipped' })}
                     />
                   </View>
-                  <Text className="text-xs text-muted dark:text-muted-dark">排期日期（当地 08:00）</Text>
-                  <Button
-                    label={choice.type === 'rescheduled' ? `排期到 ${choice.toDate} 08:00` : '选择排期日期'}
-                    variant={choice.type === 'rescheduled' ? 'primary' : 'secondary'}
-                    onPress={() => setDatePickerId(action.id)}
-                  />
-                  {choice.type === 'tomorrow' ? <Text className="text-sm text-ink dark:text-ink-dark">已选：{formatLocalDateTime(tomorrowAt(8, now).toISOString())}</Text> : null}
-                  {choice.type === 'skipped' ? <Text className="text-sm text-muted dark:text-muted-dark">已选：暂不处理（仅记录）</Text> : null}
-                  {choice.type === 'completed' ? <Text className="text-sm text-ink dark:text-ink-dark">已选：完成行动</Text> : null}
+                  {/* The picked date reads on its own 「已选」 line like the other
+                      three choices — inside a half-width phone cell the full
+                      「排期到 YYYY-MM-DD 08:00」 label overflowed the button. */}
+                  {choice.type === 'rescheduled' ? <Text className="text-xs text-ink dark:text-ink-dark">{`已选：排期到 ${choice.toDate} 08:00`}</Text> : null}
+                  {choice.type === 'tomorrow' ? <Text className="text-xs text-ink dark:text-ink-dark">已选：{formatLocalDateTime(tomorrowAt(8, now).toISOString())}</Text> : null}
+                  {choice.type === 'skipped' ? <Text className="text-xs text-muted dark:text-muted-dark">已选：暂不处理（仅记录）</Text> : null}
+                  {choice.type === 'completed' ? <Text className="text-xs text-ink dark:text-ink-dark">已选：完成行动</Text> : null}
                   {hint !== undefined && hint !== null ? (
-                    <Text className="text-sm text-danger">{hint}</Text>
+                    <Text className="text-xs text-danger dark:text-danger-dark">{hint}</Text>
                   ) : null}
                 </Card>
               );
@@ -290,7 +311,7 @@ export default function DailyReviewScreen() {
         {/* 反复跳过（只读） */}
         {skipRows.length > 0 ? (
           <View className="gap-2">
-            <Text className="text-base font-medium text-ink dark:text-ink-dark">反复跳过（连续 ≥ 3 次）</Text>
+            <Text className="pl-1 text-[13px] font-semibold text-ink dark:text-ink-dark">反复跳过（连续 ≥ 3 次）</Text>
             {skipRows.map((row) => (
               <Card key={row.id} className="gap-1">
                 <View className="flex-row items-center gap-2">

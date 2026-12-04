@@ -25,7 +25,9 @@ export interface AddNextActionArgs {
 }
 
 export interface UseAddNextActionResult {
-  add: (args: AddNextActionArgs) => Promise<void>;
+  /** Resolves `true` once the row is written; `false` when the write failed
+   *  (the reason is in `error`) — the form keeps its input on `false`. */
+  add: (args: AddNextActionArgs) => Promise<boolean>;
   error: string | null;
 }
 
@@ -36,7 +38,7 @@ export function useAddNextAction(): UseAddNextActionResult {
   const [error, setError] = useState<string | null>(null);
 
   const add = useCallback(
-    async (args: AddNextActionArgs) => {
+    async (args: AddNextActionArgs): Promise<boolean> => {
       const nowIso = toIso(now);
       // Optional NextAction fields stay absent (undefined) — the db row
       // mapper turns them into null. v1: no context binding from the form
@@ -59,9 +61,11 @@ export function useAddNextAction(): UseAddNextActionResult {
       try {
         await addNextAction(db, action, { reminderAt: args.reminderAt ?? [], now });
         setError(null);
+        return true;
       } catch (err: unknown) {
         logger.error('next action create failed', err instanceof Error ? err : new Error(String(err)));
         setError(err instanceof Error ? err.message : String(err));
+        return false;
       }
     },
     [db, now],

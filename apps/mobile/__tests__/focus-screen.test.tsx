@@ -620,7 +620,7 @@ describe('Focus screen', () => {
     await waitFor(() => expect(mockDb.addInboxItem).toHaveBeenCalledTimes(1));
     expect(mockDb.addInboxItem.mock.calls[0][1]).toMatchObject({ title: '先记个想法' });
     // Saving confirms in place (issue #58) instead of silently closing.
-    await waitFor(() => expect(screen.getByText(/已记入收集箱/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/已记入收件箱/)).toBeTruthy());
     // The timer keeps running — capture never navigates away.
     expect(view.getPathname()).toBe('/focus/f-1');
     expect(screen.getByText('暂停')).toBeTruthy();

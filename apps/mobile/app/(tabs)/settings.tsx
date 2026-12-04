@@ -799,8 +799,8 @@ export default function SettingsScreen() {
           {notificationAction === null ? null : (
             <View className="border-t border-border/40 pt-2.5 dark:border-border-dark/40">
               {notificationAction === 'native-request' ? (
-                <View className="gap-2">
-                  <Text className="font-sans text-sm text-muted dark:text-muted-dark">
+                <View className="gap-2 md:flex-row md:items-center md:gap-4">
+                  <Text className="font-sans text-xs leading-5 text-muted dark:text-muted-dark md:flex-1">
                     开启系统通知权限后，任务到期与习惯打卡将准时提醒。
                   </Text>
                   <Button
@@ -812,11 +812,11 @@ export default function SettingsScreen() {
                   />
                 </View>
               ) : notificationAction === 'web-request' ? (
-                <View className="gap-2">
-                  <Text className="font-sans text-sm text-muted dark:text-muted-dark">
+                <View className="gap-2 md:flex-row md:items-center md:gap-4">
+                  <Text className="font-sans text-xs leading-5 text-muted dark:text-muted-dark md:flex-1">
                     {isIosWebSafari()
                       ? 'iOS Safari 需将 Nextdo「添加到主屏幕」后即可接收系统通知。'
-                      : '浏览器要求由你手动开启一次：点下方按钮允许此网站发送通知。'}
+                      : '浏览器要求由你手动开启一次，允许此网站发送通知。'}
                   </Text>
                   <Button
                     label="开启浏览器通知"
@@ -827,8 +827,8 @@ export default function SettingsScreen() {
                   />
                 </View>
               ) : (
-                <View className="gap-3">
-                  <Text className="font-sans text-sm text-muted dark:text-muted-dark">
+                <View className="gap-2 md:flex-row md:items-center md:gap-4">
+                  <Text className="font-sans text-xs leading-5 text-muted dark:text-muted-dark md:flex-1">
                     {Platform.OS === 'ios'
                       ? '已拒绝过系统权限 — 只能到系统设置里重新允许。'
                       : '系统通知权限已被拒绝 — 到系统设置里为 Nextdo 重新开启即可。'}

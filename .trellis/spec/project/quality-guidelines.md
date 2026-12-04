@@ -42,6 +42,21 @@ index.html 回落 —— 直接访问 `/settings` 这类深层路由不会 404�
 - 改动涉及失败路径时，确认界面确实呈现了预期的失败态，而不只是抛了异常；
 - 交付说明里写清实测了哪些页面/行为、观察到了什么，不要拿「单测通过」代替。
 
+**注入本地写失败（实测可用，2026-12-04）。** 要看数据库写失败的界面态时，
+不必改代码：在页面里沿 React fiber 树找到 `memoizedProps.value` 同时带
+`execute` 与 `writeTransaction` 的对象（PowerSync 数据库），执行
+`CREATE TEMP TRIGGER inject_fail BEFORE INSERT ON main.ps_data__<表名>
+BEGIN SELECT RAISE(ABORT, 'injected write failure'); END`。错误会沿真实写路径
+回到 hook 并显示在界面上；`DROP TRIGGER temp.inject_fail` 后即可验证重试。
+TEMP 触发器只属于当前数据库连接、不写进数据库文件；用完仍要显式 DROP。
+
+**脚本驱动输入框要用真实输入事件（实测，2026-12-04）。** 用无头 Chrome
+脚本测 RN Web 的受控 `TextInput` 时，原生 value setter + `dispatchEvent('input')`
+或直接 `el.blur()` 这类合成 DOM 事件不会进入 React 状态：值被 React 拒回，
+失焦回调也不触发，界面会显示成「没填」，看起来像 bug 其实是测法不对。改用
+CDP 的 `Input.dispatchMouseEvent` 点中输入框、`Input.insertText` 输入，再点一下
+空白处失焦，才等同于真人操作。
+
 在 CI 上没有浏览器时，把这一条降级为「至少跑 `pnpm verify:web
 --no-serve`」（门禁 + 构建通过），并在交付说明里注明界面未实测。
 

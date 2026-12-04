@@ -108,7 +108,7 @@ function AddActionForm({ projectId, now, onDone, onAdded }: { projectId: string;
     setCustomEst('');
   };
 
-  const addAction = () => {
+  const addAction = async () => {
     if (!canSubmit || estMinutes === null) return;
     // The domain deadline is an ISO *datetime*; the picker hands back a local
     // date — compose that local day's 23:59:59 (the same convention as the
@@ -116,22 +116,24 @@ function AddActionForm({ projectId, now, onDone, onAdded }: { projectId: string;
     // there is nothing left to reject here.
     const deadlineIso = deadline === '' ? undefined : (localDateTimeToIso(deadline) ?? undefined);
     setSubmitting(true);
-    void add({
+    const ok = await add({
       title,
       estMinutes,
       value,
       projectId,
       deadline: deadlineIso,
       reminderAt: reminder.write ?? [],
-    }).then(() => {
-      setSubmitting(false);
-      setTitle('');
-      setEstMinutes(null);
-      setValue(3);
-      setDeadline('');
-      onAdded();
-      onDone();
     });
+    setSubmitting(false);
+    // A failed write keeps the form open with the input and this hook's
+    // error: closing it would unmount the only place the error shows.
+    if (!ok) return;
+    setTitle('');
+    setEstMinutes(null);
+    setValue(3);
+    setDeadline('');
+    onAdded();
+    onDone();
   };
 
   return (
@@ -207,7 +209,7 @@ function AddActionForm({ projectId, now, onDone, onAdded }: { projectId: string;
       ) : null}
       {error !== null ? <Text className="text-sm text-danger">{errorMessage(error)}</Text> : null}
       <View className="flex-row gap-2">
-        <Button label="添加" onPress={addAction} disabled={!canSubmit} />
+        <Button label="添加" onPress={() => void addAction()} disabled={!canSubmit} />
         <Button label="取消" variant="secondary" onPress={onDone} />
       </View>
     </Card>
@@ -672,7 +674,6 @@ export default function ProjectDetailScreen() {
   const now = useAppClock();
   const { data: habits, error: habitsError, reload: reloadHabits } = useProjectHabits(projectId, now);
   useFocusEffect(useCallback(() => { reload(); reloadHabits(); }, [reload, reloadHabits]));
-  const { error: addError } = useAddNextAction();
   const { complete, error: completeError } = useCompleteAction();
   const { snooze, error: snoozeError } = useSnoozeAction();
   const { trash, error: trashError } = useTrashAction();
@@ -718,7 +719,6 @@ export default function ProjectDetailScreen() {
   // 归档 / 恢复 (screen-level useUpdateProject) failures surface with the
   // other mutation errors — the edit forms show their own hook's error.
   const mutationError =
-    addError ??
     completeError ??
     snoozeError ??
     trashError ??
@@ -890,57 +890,63 @@ export default function ProjectDetailScreen() {
                         <Tag label={`价值 ${action.value}`} />
                         <DeadlineChip deadline={action.deadline} now={now} />
                       </View>
+                      {/* Two groups that wrap as units: on a narrow phone the
+                          quiet group moves to its own line together instead of
+                          stranding 「删除」 alone under the others. */}
                       <View className="flex-row flex-wrap items-center gap-1.5 pt-0.5">
-                        <Button
-                          label="专注"
-                          variant="tinted"
-                          size="sm"
-                          leading={
-                            <Ionicons
-                              name="play"
-                              size={12}
-                              color={isDark ? colors.accentDark : colors.accent}
-                            />
-                          }
-                          onPress={() => router.push(`/focus/${action.id}?kind=next`)}
-                        />
-                        <Button
-                          label="完成"
-                          variant="secondary"
-                          size="sm"
-                          onPress={() => void complete({ actionKind: 'next', actionId: action.id }).then((ok) => {
-                            if (ok) reload();
-                          })}
-                        />
-                        <Button label="稍后" variant="secondary" size="sm" onPress={() => setSnoozeTarget(action.id)} />
-                        <View className="flex-1" />
-                        <Button label="编辑" variant="quiet" size="sm" onPress={() => setEditingActionId(action.id)} />
-                        <Button
-                          label="搁置"
-                          variant="quiet"
-                          size="sm"
-                          onPress={() =>
-                            void archive({ actionKind: 'next', actionId: action.id }).then(() => reload())
-                          }
-                        />
-                        {armedActionTrashId === action.id ? (
+                        <View className="flex-row items-center gap-1.5">
                           <Button
-                            label="确认删除？"
+                            label="专注"
+                            variant="tinted"
+                            size="sm"
+                            leading={
+                              <Ionicons
+                                name="play"
+                                size={12}
+                                color={isDark ? colors.accentDark : colors.accent}
+                              />
+                            }
+                            onPress={() => router.push(`/focus/${action.id}?kind=next`)}
+                          />
+                          <Button
+                            label="完成"
                             variant="secondary"
                             size="sm"
-                            onPress={() => {
-                              setArmedActionTrashId(null);
-                              void trash({ actionKind: 'next', actionId: action.id }).then(reload);
-                            }}
+                            onPress={() => void complete({ actionKind: 'next', actionId: action.id }).then((ok) => {
+                              if (ok) reload();
+                            })}
                           />
-                        ) : (
+                          <Button label="稍后" variant="secondary" size="sm" onPress={() => setSnoozeTarget(action.id)} />
+                        </View>
+                        <View className="ml-auto flex-row items-center gap-1.5">
+                          <Button label="编辑" variant="quiet" size="sm" onPress={() => setEditingActionId(action.id)} />
                           <Button
-                            label="删除"
+                            label="搁置"
                             variant="quiet"
                             size="sm"
-                            onPress={() => setArmedActionTrashId(action.id)}
+                            onPress={() =>
+                              void archive({ actionKind: 'next', actionId: action.id }).then(() => reload())
+                            }
                           />
-                        )}
+                          {armedActionTrashId === action.id ? (
+                            <Button
+                              label="确认删除？"
+                              variant="secondary"
+                              size="sm"
+                              onPress={() => {
+                                setArmedActionTrashId(null);
+                                void trash({ actionKind: 'next', actionId: action.id }).then(reload);
+                              }}
+                            />
+                          ) : (
+                            <Button
+                              label="删除"
+                              variant="quiet"
+                              size="sm"
+                              onPress={() => setArmedActionTrashId(action.id)}
+                            />
+                          )}
+                        </View>
                       </View>
                     </>
                   )}

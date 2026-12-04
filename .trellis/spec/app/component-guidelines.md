@@ -165,6 +165,7 @@
 
 - 所有视口（手机、平板、Web / Tauri）统一使用底部标签栏，桌面端不得改用左侧导航栏。`app/(tabs)/_layout.tsx` 始终保留 `<Tabs>` 导航器；不得在运行时把 `Tabs` 换成 `<Slot />`（会破坏导航状态，窗口缩放时黑屏）。
 - 主内容列在内容区居中，五个主 Tab 页面统一使用 `max-w-6xl`（收件箱 / 现在 / 项目 / 回顾 / 设置，桌面端 1152px），切换 Tab 时内容左右边界不跳动；二级页面统一 `max-w-3xl`。不横向拉满。桌面端页面水平内边距 32，手机 16。
+- 底部标签栏的背景通栏；窗口 ≥ 1024px 时五个 tab 项只排在页面内容列里（`lib/tab-bar-inset.ts` 用 `CONTENT_MAX_WIDTH` 1152 与 `CONTENT_SIDE_PADDING_LG` 32 换算成左右内边距），与页面内容左右对齐，不铺满整个窗口；更窄时底栏保持 8pt 边距。改主 Tab 内容宽度或页边距时两处一起改。
 - Now 页在 ≥ 1280px 时使用两栏：主行动列 + 224px 可折叠右栏（执行池概览、已完成 / 资料库入口、习惯摘要）。右上角按钮收起右栏后，右栏内容回到主列。1024–1279px 内容为单列。
 - 断点常量在 `apps/mobile/lib/use-is-desktop.ts`（`DESKTOP_MIN_WIDTH` / `WIDE_DESKTOP_MIN_WIDTH`）。
 
@@ -446,7 +447,7 @@
 ## Settings & Multi-Section Screens
 
 - **Semantic Section Grouping**: Group related settings into semantic categories (e.g. 「通用与偏好」、「提醒与通知」、「数据与同步」、「关于与更新」) using uppercase `SectionHeader` with matching `Ionicons` icons (`text-xs font-bold uppercase tracking-wider text-muted`). Avoid flat uninterrupted card stacks.
-- **Desktop Width Constraint**: Single-column form screens and settings screens constrain content width to `max-w-2xl` (~672px) centered horizontally on wide viewports rather than stretching across `max-w-5xl`, preventing distorted full-width text inputs.
+- **Desktop Width Constraint**: Single-column form screens (e.g. the clarify wizard) constrain content width to `max-w-2xl` (~672px) centered horizontally on wide viewports, preventing distorted full-width text inputs. The Settings tab is a main tab and follows the shared `max-w-6xl` main-tab width (see 桌面端视口与导航规范).
 - **Component Cell Integration**: Prefer integrating single-purpose entry rows (such as 习惯管理 or 云同步) as list cells inside parent section cards (with icon badge and right `chevron-forward` / button) over creating isolated standalone single-row cards.
 
 ## Forbidden

@@ -216,7 +216,7 @@ function GtdTipCard({ defaultExpanded = false }: { defaultExpanded?: boolean }) 
       </Pressable>
       {open ? (
         <Text className="mt-2 font-sans text-xs leading-relaxed text-muted dark:text-muted-dark">
-          收集箱不是待办清单，它是大脑的缓冲区。两分钟内能完成的事立即去做，复杂的转化为项目与下一步。
+          收件箱不是待办清单，它是大脑的缓冲区。两分钟内能完成的事立即去做，复杂的转化为项目与下一步。
         </Text>
       ) : null}
     </Card>
@@ -233,14 +233,16 @@ export default function InboxScreen() {
   const { isDark } = useAppTheme();
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
-  const [showQuickCapture, setShowQuickCapture] = useState(true);
-  const { schedule, setSchedule, clear, reset } = useCaptureSchedule(draft, now);
   const isDesktop = useIsDesktop();
-  const topPadding = useScreenTopPadding();
-
   // The on-launch quick capture modal is a phone affordance. On desktop the
   // inline capture card is already on screen, so the modal would only cover
-  // the page the user just opened.
+  // the page the user just opened. Starting closed there (not open, then
+  // closed by the effect below) keeps it from flashing on the first frame.
+  const [showQuickCapture, setShowQuickCapture] = useState(() => !isDesktop);
+  const { schedule, setSchedule, clear, reset } = useCaptureSchedule(draft, now);
+  const topPadding = useScreenTopPadding();
+
+  // A window widened past the desktop breakpoint closes it too.
   useEffect(() => {
     if (isDesktop) setShowQuickCapture(false);
   }, [isDesktop]);

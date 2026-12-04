@@ -23,7 +23,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button, Card, EmptyState, ProgressBar, Tag, ValueChips, cn, colors } from '@nextdo/ui';
 import type { ProjectCard } from '@nextdo/db';
-import type { Value } from '@nextdo/core';
+import { deadlineStatus, type Value } from '@nextdo/core';
 import { useProjectCards, isProjectStalled } from '@/hooks/use-project-cards';
 import { useAddProject } from '@/hooks/use-add-project';
 import { useAppClock } from '@/hooks/use-app-clock';
@@ -59,18 +59,20 @@ function NewProjectForm({ onDone }: { onDone: () => void }) {
 
   const canSubmit = title.trim() !== '' && outcome.trim() !== '' && !submitting;
 
-  const create = () => {
+  const create = async () => {
     if (!canSubmit) return;
     setSubmitting(true);
     const deadlineIso = deadline === '' ? undefined : (localDateTimeToIso(deadline) ?? undefined);
-    void add({ title, outcome, value, deadline: deadlineIso }).then(() => {
-      setSubmitting(false);
-      setTitle('');
-      setOutcome('');
-      setValue(3);
-      setDeadline('');
-      onDone();
-    });
+    const ok = await add({ title, outcome, value, deadline: deadlineIso });
+    setSubmitting(false);
+    // A failed write keeps the form open with the input and the hook's
+    // error: closing it would unmount the only place the error shows.
+    if (!ok) return;
+    setTitle('');
+    setOutcome('');
+    setValue(3);
+    setDeadline('');
+    onDone();
   };
 
   return (
@@ -114,7 +116,7 @@ function NewProjectForm({ onDone }: { onDone: () => void }) {
       ) : null}
       {error !== null ? <Text className="font-sans text-sm text-danger">{errorMessage(error)}</Text> : null}
       <View className="mt-1 flex-row gap-2.5">
-        <Button label="创建" onPress={create} disabled={!canSubmit} />
+        <Button label="创建" onPress={() => void create()} disabled={!canSubmit} />
         <Button label="取消" variant="secondary" onPress={onDone} />
       </View>
     </Card>
@@ -176,6 +178,16 @@ function ProjectCardRow({
   const { isDark } = useAppTheme();
   const total = card.openCount + card.completedCount;
   const missingNext = card.status === 'active' && card.openCount === 0;
+  // The soonest open-action deadline is usually the next action's own one,
+  // which the sub-card below already shows — repeating it in the header put
+  // the same date on the card twice (three times with an equal project
+  // deadline) and squeezed the title to 「发布 N…」 on phones.
+  const showEarliestActionDeadline =
+    card.earliestOpenDeadline !== null &&
+    card.earliestOpenDeadline !== card.nextAction?.deadline &&
+    deadlineStatus(card.earliestOpenDeadline, now) !== 'none';
+  const hasHeaderChips =
+    deadlineStatus(card.deadline, now) !== 'none' || showEarliestActionDeadline;
 
   return (
     <Pressable
@@ -187,28 +199,38 @@ function ProjectCardRow({
         variant="outlined"
         className="gap-3.5 p-4 shadow-2xs transition-colors hover:border-accent/30 dark:hover:border-accent-dark/40 md:p-5"
       >
-        <View className="flex-row items-center gap-2.5">
-          <View
-            className={cn(
-              'h-2 w-2 shrink-0 rounded-full',
-              card.status === 'active'
-                ? 'bg-accent dark:bg-accent-dark'
-                : 'bg-faint dark:bg-faint-dark',
-            )}
-          />
-          <Text
-            className="flex-1 font-sans text-base font-semibold leading-snug text-ink dark:text-ink-dark"
-            numberOfLines={1}
-          >
-            {card.title}
-          </Text>
-          {/* The PROJECT's own deadline (issue #16) — shown before the
-              action-level chip below so the two deadlines are never confused
-              for each other. */}
-          <DeadlineChip deadline={card.deadline} now={now} />
-          {/* …and the soonest deadline among its OPEN actions. Also a
-              DeadlineChip so the urgency wording matches everywhere. */}
-          <DeadlineChip deadline={card.earliestOpenDeadline} now={now} />
+        {/* Title + deadline chips: one row from md up; on phones the chips
+            drop under the title (indented past the dot) so they never
+            truncate it. */}
+        <View className="gap-2 md:flex-row md:items-center md:gap-2.5">
+          <View className="flex-row items-center gap-2.5 md:min-w-0 md:flex-1">
+            <View
+              className={cn(
+                'h-2 w-2 shrink-0 rounded-full',
+                card.status === 'active'
+                  ? 'bg-accent dark:bg-accent-dark'
+                  : 'bg-faint dark:bg-faint-dark',
+              )}
+            />
+            <Text
+              className="flex-1 font-sans text-base font-semibold leading-snug text-ink dark:text-ink-dark"
+              numberOfLines={1}
+            >
+              {card.title}
+            </Text>
+          </View>
+          {hasHeaderChips ? (
+            <View className="flex-row flex-wrap items-center gap-2 pl-[18px] md:pl-0">
+              {/* The PROJECT's own deadline (issue #16), unprefixed… */}
+              <DeadlineChip deadline={card.deadline} now={now} />
+              {/* …and the soonest deadline among its OPEN actions, prefixed so
+                  the two are never confused. Also a DeadlineChip so the
+                  urgency wording matches everywhere. */}
+              {showEarliestActionDeadline ? (
+                <DeadlineChip deadline={card.earliestOpenDeadline} now={now} prefix="行动" />
+              ) : null}
+            </View>
+          ) : null}
         </View>
 
         <View className="flex-row items-center gap-3">
@@ -270,6 +292,7 @@ export default function ProjectsScreen() {
   const [showForm, setShowForm] = useState(false);
   const [filter, setFilter] = useState<FilterKind>('active');
   const topPadding = useScreenTopPadding();
+  const { isDark } = useAppTheme();
   const activeCards = cards.filter((card) => card.status === 'active');
   const noNextCards = activeCards.filter((card) => card.openCount === 0);
   const archivedCards = cards.filter((card) => card.status !== 'active');
@@ -311,7 +334,6 @@ export default function ProjectsScreen() {
       <ScreenHeader
         title="项目"
         subtitle="需要多个行动才能完成的具体结果。每个进行中的项目都应有一个明确的下一步。"
-        right={<Tag label={`${activeCards.length} 进行中`} tone="accent" />}
       />
 
       {/* Filter segments (counts derived live from the watch rows) + the
@@ -348,7 +370,20 @@ export default function ProjectsScreen() {
         {error !== null ? (
           <EmptyState title="加载项目失败" hint={errorMessage(error)} />
         ) : visible.length === 0 ? (
-          <EmptyState title={filterMeta[filter].emptyTitle} hint={filterMeta[filter].emptyHint} />
+          // Same dashed panel + icon badge as the inbox / review empty
+          // states, instead of bare text floating mid-screen.
+          <EmptyState
+            title={filterMeta[filter].emptyTitle}
+            hint={filterMeta[filter].emptyHint}
+            icon={
+              <Ionicons
+                name={filter === 'archived' ? 'archive-outline' : 'folder-open-outline'}
+                size={22}
+                color={isDark ? colors.mutedDark : colors.muted}
+              />
+            }
+            className="flex-initial rounded-2xl border border-dashed border-border py-10 dark:border-border-dark"
+          />
         ) : (
           <FlatList
             data={visible}

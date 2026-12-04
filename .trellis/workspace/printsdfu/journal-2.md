@@ -871,3 +871,64 @@ Topics: [.trellis/spec/app/component-guidelines.md](../../spec/app/component-gui
 ### Testing
 
 - pnpm verify:web 全绿（91 suites / 1124 tests，web 构建成功）；生产构建 4180 浏览器实测：五个主 Tab 容器均为 1152px、x=64；手机 390px 视口内容宽 358px
+
+
+## Session 102: 主页面逻辑修复：Now 原地速记、表单失败保留输入、收件箱命名统一
+<!-- trellis-session: v=3 fp=39111b6bbb69a742 -->
+
+**Date**: 2026-12-04
+**Task**: 主页面逻辑修复：Now 原地速记、表单失败保留输入、收件箱命名统一
+**Branch**: `main`
+
+### Summary
+
+新建项目与项目详情添加行动在写失败时不再清空并关闭表单（hook 返回 boolean）；现在页「快速记录」改为原地打开速记弹窗，记录后提示已记入收件箱，记录并澄清直达澄清向导；收件箱启动弹窗在桌面端初始即关闭；界面统一用「收件箱」。浏览器注入写失败的方法写入 quality-guidelines。
+Topics: [.trellis/spec/project/quality-guidelines.md](../../spec/project/quality-guidelines.md)
+
+### Main Changes
+
+- hooks/use-add-project.ts、use-add-next-action.ts 返回 boolean；(tabs)/projects.tsx、projects/[id].tsx 仅成功后重置表单并删除无用的 useAddNextAction 实例；(tabs)/now.tsx 原地 QuickCaptureModal + 2.4s 提示；(tabs)/inbox.tsx 弹窗初始值按视口；focus、clarify-wizard、inbox、docs/keyboard-and-gestures.md 收集箱→收件箱
+
+### Git Commits
+
+(No associated commits)
+
+### Testing
+
+- pnpm verify:web --no-serve 全绿（core 313 / server 134 / db 418 / mobile 1128，web 构建成功）；新增 4 个测试并做变异校验
+- headless Chrome 4180：桌面收件箱无启动弹窗；现在页原地速记与提示消失；记录并澄清跳转 /clarify 显示「· 收件箱」；新建项目/添加行动注入写失败后保留输入与错误、重试成功；手机 390px 收件箱启动弹窗正常；控制台 0 错误
+
+### Next Steps
+
+- 改动未提交；本机 PATH 无 pnpm，用 corepack 垫片运行门禁
+
+
+## Session 103: UI 优化：项目卡片、项目详情、澄清时长、今日回顾与设置通知排版
+<!-- trellis-session: v=3 fp=eb5c76a565a2c569 -->
+
+**Date**: 2026-12-04
+**Task**: UI 优化：项目卡片、项目详情、澄清时长、今日回顾与设置通知排版
+**Branch**: `main`
+
+### Summary
+
+按截图逐页排查后修了一批具体的 UI 问题：项目卡片截止日期去重（与下一步行动相同时不再重复，不同的行动截止加「行动 ·」前缀），手机端截止标签换到标题下一行，标题不再被挤成「发布 N…」；项目空状态补图标与虚线面板；项目详情行动按钮分为主/次两组整组换行；澄清向导「自定义」时长改为与胶囊同高，失焦即生效；设置页通知操作说明改小字、桌面端按钮放右侧；今日回顾四个决策同行（手机 2×2），排期日期移入「已选」行。顺带修正 component-guidelines 中设置页宽度的过时描述。浏览器脚本测输入框要用 CDP 真实输入的方法写入 quality-guidelines。
+Topics: [.trellis/spec/project/quality-guidelines.md](../../spec/project/quality-guidelines.md)
+
+### Main Changes
+
+- apps/mobile/app/(tabs)/projects.tsx、components/deadline-chip.tsx（prefix）、app/projects/[id].tsx、components/clarify-wizard.tsx、app/review/daily.tsx、app/(tabs)/settings.tsx
+- .trellis/spec/app/component-guidelines.md 设置页宽度改为与主 Tab 一致的 max-w-6xl；quality-guidelines 浏览器实测补真实输入事件方法
+
+### Git Commits
+
+(No associated commits)
+
+### Testing
+
+- pnpm verify:web --no-serve 全绿（core 313 / server 134 / db 418 / mobile 1130，web 构建成功）；新增 2 个测试并做变异校验
+- headless Chrome 4180，桌面 1440 + 手机 390：项目列表/归档空状态/项目详情/澄清自定义 45 分钟保存成功/今日回顾选日期与暂不处理/设置通知块；控制台 0 错误
+
+### Next Steps
+
+- 按用户确认移除了项目页头部「N 进行中」标签（与筛选计数重复，测试改为断言其不出现）；随后按用户要求做完另两项：回顾页手机端入口卡改为三行通栏（md+ 仍三卡同行），桌面底栏 ≥1024px 时 tab 项收进内容列与页面左右对齐（lib/tab-bar-inset.ts）
