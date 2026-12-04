@@ -29,8 +29,10 @@ function recordSummary(record: ReviewRecord): string {
 }
 
 /** One entry card (今日回顾 / 本周回顾 / 专注历史): icon badge, title,
- *  one-line hint. `min-w` lets the three share a row on wide windows and
- *  wrap to two-plus-one on a phone. */
+ *  one-line hint. Phones stack the three as full-width rows (icon · text ·
+ *  arrow) — a two-plus-one wrap left the third card twice as wide as the
+ *  others. md+ lays them out as three equal cards on one row, arrow in the
+ *  top-right corner. */
 function ReviewEntryCard({
   icon,
   title,
@@ -50,22 +52,24 @@ function ReviewEntryCard({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
-      className="min-w-[150px] flex-1 rounded-2xl border border-border/70 bg-surface p-4 shadow-2xs transition-colors hover:border-accent/30 active:bg-subtle dark:border-border-dark/70 dark:bg-surface-dark dark:hover:border-accent-dark/40 dark:active:bg-surface-container-dark"
+      className="flex-row items-center gap-3 rounded-2xl border border-border/70 bg-surface p-4 shadow-2xs transition-colors hover:border-accent/30 active:bg-subtle dark:border-border-dark/70 dark:bg-surface-dark dark:hover:border-accent-dark/40 dark:active:bg-surface-container-dark md:flex-1 md:flex-col md:items-start md:gap-3"
     >
-      <View className="flex-row items-start justify-between">
-        <View className="h-9 w-9 items-center justify-center rounded-xl bg-accent-soft dark:bg-accent-soft-dark">
-          <Ionicons name={icon} size={17} color={isDark ? colors.accentDark : colors.accent} />
-        </View>
+      <View className="h-9 w-9 items-center justify-center rounded-xl bg-accent-soft dark:bg-accent-soft-dark">
+        <Ionicons name={icon} size={17} color={isDark ? colors.accentDark : colors.accent} />
+      </View>
+      <View className="min-w-0 flex-1 gap-1 md:flex-none">
+        <Text className="font-sans text-[15px] font-semibold text-ink dark:text-ink-dark">
+          {title}
+        </Text>
+        <Text className="font-sans text-xs text-muted dark:text-muted-dark">{hint}</Text>
+      </View>
+      <View className="md:absolute md:right-4 md:top-4">
         <Ionicons
           name="arrow-forward"
           size={15}
           color={isDark ? colors.faintDark : colors.faint}
         />
       </View>
-      <Text className="mt-3 font-sans text-[15px] font-semibold text-ink dark:text-ink-dark">
-        {title}
-      </Text>
-      <Text className="mt-1 font-sans text-xs text-muted dark:text-muted-dark">{hint}</Text>
     </Pressable>
   );
 }
@@ -86,7 +90,7 @@ export default function ReviewScreen() {
       <ScreenHeader title="回顾" subtitle="定期回顾，让系统保持可信、头脑保持清爽。" />
 
       {/* Entry cards */}
-      <View className="flex-row flex-wrap gap-3">
+      <View className="gap-2.5 md:flex-row md:gap-3">
         <ReviewEntryCard
           icon="sunny-outline"
           title="今日回顾"

@@ -6,9 +6,10 @@
  * Settings is the 5th tab (prod-deploy R6 — cloud sync is optional,
  * configured there).
  */
-import { type ViewStyle } from 'react-native';
+import { type ViewStyle, useWindowDimensions } from 'react-native';
 import { Tabs } from 'expo-router';
 import { useAppInsets } from '@/lib/use-app-insets';
+import { tabBarColumnInset } from '@/lib/tab-bar-inset';
 import { useAppTheme } from '@/lib/theme';
 // Subpath import on purpose: the package root re-exports every icon set and
 // Metro statically follows each `require`, bundling all 19 icon fonts. Importing
@@ -37,7 +38,11 @@ const TAB_LABEL_WIDTH = 44;
 export default function TabsLayout() {
   const { isDark } = useAppTheme();
   const insets = useAppInsets();
+  const { width } = useWindowDimensions();
   const bottomPadding = Math.max(insets.bottom, 8);
+  // From `lg` up the items sit in the page content column (bar background
+  // stays full width) — see lib/tab-bar-inset.ts.
+  const columnInset = tabBarColumnInset(width);
 
   const tabBarStyle: ViewStyle = {
     // One bottom bar for every viewport (phone / tablet / Web / Tauri). Never
@@ -53,8 +58,8 @@ export default function TabsLayout() {
     height: 66 + (insets.bottom > 0 ? insets.bottom : 0),
     paddingBottom: bottomPadding,
     paddingTop: 4,
-    paddingLeft: Math.max(insets.left, 8),
-    paddingRight: Math.max(insets.right, 8),
+    paddingLeft: Math.max(insets.left, 8, columnInset),
+    paddingRight: Math.max(insets.right, 8, columnInset),
   };
 
   return (
