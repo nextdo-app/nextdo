@@ -13,18 +13,12 @@ import {
   UPDATE_PROXY_PREFIX,
   cleanAtomReleaseNotes,
   compareVersions,
-  currentAppChannel,
   detectMacArch,
-  fetchDualChannelReleases,
   fetchLatestRelease,
   formatReleaseDate,
   getAutoDownloadPreference,
   getAutoUpdateCheckPreference,
-  getChannelLabel,
-  getReleaseChannel,
-  getUpdateChannelPreference,
   installDesktopUpdateAndRestart,
-  isPrerelease,
   isTauriDesktop,
   isUpdateSuppressed,
   latestReleaseUrl,
@@ -35,20 +29,16 @@ import {
   parseLatestTag,
   pickAndroidAbi,
   pickDownloads,
-  pickDualChannelReleases,
-  pickLatestReleaseForChannel,
   pollDesktopDownloadProgress,
   releasePageUrl,
   releasesAtomUrl,
   setAutoDownloadPreference,
   setAutoUpdateCheckPreference,
-  setUpdateChannelPreference,
   skipUpdateVersion,
   snoozeUpdateVersion,
   startDesktopDownload,
   viaProxy,
   type LatestRelease,
-  type ReleaseInfo,
 } from './app-update';
 
 const PREFIX = UPDATE_PROXY_PREFIX;
@@ -105,44 +95,6 @@ describe('compareVersions', () => {
     ['0.1.4-beta.2', '0.1.4-beta.beta', -1],
   ])('compareVersions(%s, %s) = %i', (a, b, expected) => {
     expect(compareVersions(a, b)).toBe(expected);
-  });
-});
-
-describe('release channel identification (Issue #14)', () => {
-  it.each([
-    ['0.1.4', 'stable'],
-    ['v1.0.0', 'stable'],
-    ['0.1.5-beta.1', 'beta'],
-    ['v0.1.5-beta.2', 'beta'],
-    ['0.2.0-alpha.1', 'alpha'],
-    ['0.2.0-rc.1', 'rc'],
-    ['0.2.0-preview.1', 'dev'],
-  ])('getReleaseChannel(%s) returns %s', (version, expectedChannel) => {
-    expect(getReleaseChannel(version)).toBe(expectedChannel);
-  });
-
-  it.each([
-    ['0.1.4', false],
-    ['v1.0.0', false],
-    ['0.1.5-beta.1', true],
-    ['0.2.0-alpha.1', true],
-    ['0.2.0-rc.1', true],
-  ])('isPrerelease(%s) returns %s', (version, expected) => {
-    expect(isPrerelease(version)).toBe(expected);
-  });
-
-  it('getChannelLabel maps channels to user-friendly Chinese labels', () => {
-    expect(getChannelLabel('stable')).toBe('正式版');
-    expect(getChannelLabel('beta')).toBe('测试版');
-    expect(getChannelLabel('alpha')).toBe('内测版');
-    expect(getChannelLabel('rc')).toBe('候选版');
-    expect(getChannelLabel('dev')).toBe('开发版');
-  });
-
-  it('currentAppChannel reads channel from currentAppVersion', () => {
-    // In test environment, expoConfig.version is defined
-    const channel = currentAppChannel();
-    expect(['stable', 'beta', 'alpha', 'rc', 'dev']).toContain(channel);
   });
 });
 
@@ -214,38 +166,6 @@ describe('parseAtomFeedTags', () => {
       <link href="https://github.com/nextdo-app/nextdo/releases/tag/v0.1.0%2Bbuild.1"/>
     `;
     expect(parseAtomFeedTags(xml)).toEqual(['v0.1.0+build.1']);
-  });
-});
-
-describe('pickLatestReleaseForChannel', () => {
-  const tags = ['v0.1.5-beta.3', 'v0.1.5-beta.2', 'v0.1.4', 'v0.1.3'];
-
-  it('picks highest release matching beta channel (beta or stable)', () => {
-    expect(pickLatestReleaseForChannel(tags, 'beta')).toEqual({
-      tag: 'v0.1.5-beta.3',
-      version: '0.1.5-beta.3',
-    });
-  });
-
-  it('picks highest release matching stable channel (stable only)', () => {
-    expect(pickLatestReleaseForChannel(tags, 'stable')).toEqual({
-      tag: 'v0.1.4',
-      version: '0.1.4',
-    });
-  });
-
-  it('picks newer stable release when stable is higher than beta', () => {
-    const mixedTags = ['v0.1.5-beta.1', 'v0.1.6'];
-    expect(pickLatestReleaseForChannel(mixedTags, 'beta')).toEqual({
-      tag: 'v0.1.6',
-      version: '0.1.6',
-    });
-  });
-
-  it('returns null when no candidate matches the channel', () => {
-    const betaOnly = ['v0.1.5-beta.1', 'v0.1.5-beta.2'];
-    expect(pickLatestReleaseForChannel(betaOnly, 'stable')).toBeNull();
-    expect(pickLatestReleaseForChannel([], 'beta')).toBeNull();
   });
 });
 
@@ -604,50 +524,23 @@ describe('fetchLatestRelease', () => {
     globalThis.fetch = originalFetch;
   });
 
-  it('queries /releases/latest directly for stable channel', async () => {
-    const mockFetch = jest.fn().mockResolvedValue({
+  it('ignores pre-reset 0.2 releases and beta tags even when their versions are higher', async () => {
+    const tags = ['v0.2.9-beta.3', 'v0.2.7', 'v0.1.10', 'v0.1.11', 'v0.2.0'];
+    globalThis.fetch = jest.fn().mockResolvedValue({
       ok: true,
-      url: `${PREFIX}https://github.com/nextdo-app/nextdo/releases/tag/v0.1.4`,
-    });
-    globalThis.fetch = mockFetch as unknown as typeof fetch;
-
-    const result = await fetchLatestRelease('stable');
-    expect(result).toEqual({
-      ok: true,
-      release: { tag: 'v0.1.4', version: '0.1.4' },
-    });
-    expect(mockFetch).toHaveBeenCalledWith(latestReleaseUrl(), expect.any(Object));
+      text: async () => tags.map(tag => `<entry><link href="/releases/tag/${tag}"/></entry>`).join(''),
+    }) as unknown as typeof fetch;
+    expect(await fetchLatestRelease()).toMatchObject({ ok: true, release: { version: '0.1.11' } });
   });
 
-  it('queries releases.atom feed for beta channel and detects beta.4 when available', async () => {
-    const atomXml = `
-      <feed xmlns="http://www.w3.org/2005/Atom">
-        <entry>
-          <link rel="alternate" href="https://github.com/nextdo-app/nextdo/releases/tag/v0.1.5-beta.4"/>
-        </entry>
-        <entry>
-          <link rel="alternate" href="https://github.com/nextdo-app/nextdo/releases/tag/v0.1.5-beta.3"/>
-        </entry>
-        <entry>
-          <link rel="alternate" href="https://github.com/nextdo-app/nextdo/releases/tag/v0.1.4"/>
-        </entry>
-      </feed>
-    `;
-    const mockFetch = jest.fn().mockResolvedValue({
-      ok: true,
-      text: async () => atomXml,
-    });
-    globalThis.fetch = mockFetch as unknown as typeof fetch;
-
-    const result = await fetchLatestRelease('beta');
-    expect(result).toEqual({
-      ok: true,
-      release: { tag: 'v0.1.5-beta.4', version: '0.1.5-beta.4' },
-    });
-    expect(mockFetch).toHaveBeenCalledWith(releasesAtomUrl(), expect.any(Object));
+  it.each(['v0.2.7', 'v0.2.9-beta.3'])('rejects a cached redirect to %s', async (tag) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: true, url: `https://github.com/nextdo-app/nextdo/releases/tag/${tag}`,
+    }) as unknown as typeof fetch;
+    expect(await fetchLatestRelease()).toEqual({ ok: false, reason: 'payload' });
   });
 
-  it('falls back to /releases/latest if releases.atom fails for beta channel', async () => {
+  it('falls back to /releases/latest if releases.atom fails', async () => {
     const mockFetch = jest.fn().mockImplementation(async (url: string) => {
       if (url === releasesAtomUrl()) {
         return { ok: false, status: 500 };
@@ -659,10 +552,10 @@ describe('fetchLatestRelease', () => {
     });
     globalThis.fetch = mockFetch as unknown as typeof fetch;
 
-    const result = await fetchLatestRelease('beta');
+    const result = await fetchLatestRelease();
     expect(result).toEqual({
       ok: true,
-      release: { tag: 'v0.1.4', version: '0.1.4' },
+      release: { tag: 'v0.1.4', version: '0.1.4', publishedAt: null, notes: null },
     });
     expect(mockFetch).toHaveBeenCalledWith(releasesAtomUrl(), expect.any(Object));
     expect(mockFetch).toHaveBeenCalledWith(latestReleaseUrl(), expect.any(Object));
@@ -672,7 +565,7 @@ describe('fetchLatestRelease', () => {
     const mockFetch = jest.fn().mockRejectedValue(new Error('Network offline'));
     globalThis.fetch = mockFetch as unknown as typeof fetch;
 
-    const result = await fetchLatestRelease('beta');
+    const result = await fetchLatestRelease();
     expect(result).toEqual({
       ok: false,
       reason: 'network',
@@ -680,8 +573,8 @@ describe('fetchLatestRelease', () => {
   });
 });
 
-describe('parseAtomFeedEntries & pickDualChannelReleases (Issue #18)', () => {
-  it('parses entries with tag, channel, and published timestamp', () => {
+describe('parseAtomFeedEntries', () => {
+  it('parses entries with tag and published timestamp', () => {
     const atomXml = `
       <feed xmlns="http://www.w3.org/2005/Atom">
         <entry>
@@ -700,16 +593,12 @@ describe('parseAtomFeedEntries & pickDualChannelReleases (Issue #18)', () => {
     expect(entries[0]).toEqual({
       tag: 'v0.1.5-beta.2',
       version: '0.1.5-beta.2',
-      channel: 'beta',
-      channelLabel: '测试版',
       publishedAt: '2026-10-12T08:00:00Z',
       notes: null,
     });
     expect(entries[1]).toEqual({
       tag: 'v0.1.4',
       version: '0.1.4',
-      channel: 'stable',
-      channelLabel: '正式版',
       publishedAt: '2026-10-10T12:00:00Z',
       notes: null,
     });
@@ -781,121 +670,9 @@ describe('parseAtomFeedEntries & pickDualChannelReleases (Issue #18)', () => {
     }
   });
 
-  it('pickDualChannelReleases identifies latest stable and beta separately', () => {
-    const entries: ReleaseInfo[] = [
-      {
-        tag: 'v0.1.5-beta.1',
-        version: '0.1.5-beta.1',
-        channel: 'beta',
-        channelLabel: '测试版',
-        publishedAt: '2026-10-11T00:00:00Z',
-        notes: null,
-      },
-      {
-        tag: 'v0.1.5-beta.2',
-        version: '0.1.5-beta.2',
-        channel: 'beta',
-        channelLabel: '测试版',
-        publishedAt: '2026-10-12T00:00:00Z',
-        notes: null,
-      },
-      {
-        tag: 'v0.1.4',
-        version: '0.1.4',
-        channel: 'stable',
-        channelLabel: '正式版',
-        publishedAt: '2026-10-10T00:00:00Z',
-        notes: null,
-      },
-      {
-        tag: 'v0.1.3',
-        version: '0.1.3',
-        channel: 'stable',
-        channelLabel: '正式版',
-        publishedAt: '2026-10-01T00:00:00Z',
-        notes: null,
-      },
-    ];
-
-    const dual = pickDualChannelReleases(entries);
-    expect(dual.stable?.version).toBe('0.1.4');
-    expect(dual.beta?.version).toBe('0.1.5-beta.2');
-  });
-
   it('formatReleaseDate formats ISO date to YYYY-MM-DD or empty', () => {
     expect(formatReleaseDate('2026-10-12T08:00:00Z')).toBe('2026-10-12');
     expect(formatReleaseDate('2026-05-01')).toBe('2026-05-01');
     expect(formatReleaseDate(null)).toBe('');
-  });
-});
-
-describe('update channel preference storage (Issue #18)', () => {
-  it('defaults to stable channel for stable current version', async () => {
-    const pref = await getUpdateChannelPreference();
-    expect(pref).toBe('stable');
-  });
-
-  it('saves and reads user channel preference', async () => {
-    await setUpdateChannelPreference('beta');
-    const pref = await getUpdateChannelPreference();
-    expect(pref).toBe('beta');
-
-    await setUpdateChannelPreference('stable');
-    const reset = await getUpdateChannelPreference();
-    expect(reset).toBe('stable');
-  });
-});
-
-describe('fetchDualChannelReleases (Issue #18)', () => {
-  const originalFetch = globalThis.fetch;
-
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-  });
-
-  it('fetches both channels from atom feed successfully', async () => {
-    const atomXml = `
-      <feed xmlns="http://www.w3.org/2005/Atom">
-        <entry>
-          <link rel="alternate" href="https://github.com/nextdo-app/nextdo/releases/tag/v0.1.5-beta.1"/>
-          <updated>2026-10-12T00:00:00Z</updated>
-        </entry>
-        <entry>
-          <link rel="alternate" href="https://github.com/nextdo-app/nextdo/releases/tag/v0.1.4"/>
-          <updated>2026-10-10T00:00:00Z</updated>
-        </entry>
-      </feed>
-    `;
-
-    globalThis.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      text: async () => atomXml,
-    }) as unknown as typeof fetch;
-
-    const res = await fetchDualChannelReleases();
-    expect(res.ok).toBe(true);
-    if (res.ok) {
-      expect(res.releases.stable?.version).toBe('0.1.4');
-      expect(res.releases.beta?.version).toBe('0.1.5-beta.1');
-    }
-  });
-
-  it('falls back to latestReleaseUrl when atom fails', async () => {
-    globalThis.fetch = jest.fn().mockImplementation(async (url: string) => {
-      if (url === releasesAtomUrl()) {
-        return { ok: false, status: 500 };
-      }
-      return {
-        ok: true,
-        url: `${PREFIX}https://github.com/nextdo-app/nextdo/releases/tag/v0.1.4`,
-      };
-    }) as unknown as typeof fetch;
-
-    const res = await fetchDualChannelReleases();
-    expect(res.ok).toBe(true);
-    if (res.ok) {
-      expect(res.releases.stable?.version).toBe('0.1.4');
-      expect(res.releases.beta).toBeNull();
-    }
   });
 });

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 校验跨端与跨工作区版本号一致性，并防止测试版误打正式版 Tag（Issue #14 防护机制）。
+ * 校验各端使用同一个三段数字版本和匹配的发布标签。
  *
  * 检查的文件：
  * 1. package.json
@@ -12,7 +12,7 @@
  *
  * 用法：
  *   node scripts/check-release-version.mjs
- *   node scripts/check-release-version.mjs --tag v0.1.5-beta.3
+ *   node scripts/check-release-version.mjs --tag v0.1.10
  */
 
 import fs from 'node:fs';
@@ -64,17 +64,13 @@ if (mismatches.length > 0) {
   process.exit(1);
 }
 
-// 解析版本渠道
-const isPrerelease = baseVersion.includes('-');
-const channel = isPrerelease
-  ? baseVersion.split('-')[1]?.split('.')[0] || 'prerelease'
-  : 'stable';
+if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(baseVersion)) {
+  console.error('Expected a numeric release version, e.g. 0.1.10.');
+  process.exit(1);
+}
 
-console.log(`✅ Version consistency check passed across all ${versionSources.length} files:`);
-console.log(`   - Version: ${baseVersion}`);
-console.log(`   - Channel: ${channel} (${isPrerelease ? 'Prerelease/Beta' : 'Stable'})`);
+console.log(`✅ Version ${baseVersion} matches across all ${versionSources.length} files.`);
 
-// 若指定了 --tag 参数，做进一步 Tag 匹配与正式版防误发检查
 const args = process.argv.slice(2);
 const tagIndex = args.indexOf('--tag');
 if (tagIndex !== -1 && args[tagIndex + 1]) {
@@ -91,32 +87,12 @@ if (tagIndex !== -1 && args[tagIndex + 1]) {
     console.error(`❌ Tag version mismatch! Tag is "${tag}" (version: ${tagVersion}), but project files are at "${baseVersion}".`);
     process.exit(1);
   }
-
-  const tagIsPrerelease = tag.includes('-');
-
-  // 核心规则：测试版不得使用正式版 tag 发布；正式版也不得使用测试版 tag
-  if (!tagIsPrerelease && isPrerelease) {
-    console.error(`❌ [CRITICAL SAFETY CHECK FAILED - Issue #14]`);
-    console.error(`   Attempted to release prerelease code (${baseVersion}) with a stable tag (${tag})!`);
-    console.error(`   Prereleases MUST use prerelease tags like "v${baseVersion}".`);
-    process.exit(1);
-  }
-
-  if (tagIsPrerelease && !isPrerelease) {
-    console.error(`❌ [CRITICAL SAFETY CHECK FAILED - Issue #14]`);
-    console.error(`   Attempted to use prerelease tag (${tag}) for stable release code (${baseVersion})!`);
-    process.exit(1);
-  }
-
-  console.log(`✅ Tag "${tag}" matches project version "${baseVersion}" and channel "${channel}".`);
 }
 
 // 在 GitHub Actions 环境中输出便利变量
 if (process.env.GITHUB_OUTPUT) {
   const output = [
     `version=${baseVersion}`,
-    `channel=${channel}`,
-    `is_prerelease=${isPrerelease}`,
   ].join('\n');
   fs.appendFileSync(process.env.GITHUB_OUTPUT, output + '\n', 'utf8');
 }

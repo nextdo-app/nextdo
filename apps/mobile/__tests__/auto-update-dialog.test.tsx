@@ -13,7 +13,6 @@ import {
   isUpdateSuppressed,
   setAutoDownloadPreference,
   setAutoUpdateCheckPreference,
-  setUpdateChannelPreference,
   type ReleaseInfo,
 } from '@/lib/app-update';
 
@@ -65,35 +64,23 @@ describe('AutoUpdateDialog', () => {
   const mockStable: ReleaseInfo = {
     tag: 'v0.1.7',
     version: '0.1.7',
-    channel: 'stable',
-    channelLabel: '正式版',
     publishedAt: '2026-10-13T08:00:00Z',
     notes: '• 核心特性：自动检测更新\n• 修复若干界面交互问题',
   };
 
-  const mockBeta: ReleaseInfo = {
-    tag: 'v0.1.8-beta.1',
-    version: '0.1.8-beta.1',
-    channel: 'beta',
-    channelLabel: '测试版',
-    publishedAt: '2026-10-14T08:00:00Z',
-    notes: '• 预览体验版\n• 实验性新组件',
-  };
-
-  it('renders update dialog with version, badge, and changelog', () => {
+  it('renders one version and changelog without a channel selector', () => {
     const handleClose = jest.fn();
     render(
       <AutoUpdateDialog
         visible={true}
         onClose={handleClose}
-        releases={{ stable: mockStable, beta: null }}
-        preferredChannel="stable"
+        release={mockStable}
       />,
     );
 
     expect(screen.getByText('发现新版本')).toBeTruthy();
     expect(screen.getByText('v0.1.7')).toBeTruthy();
-    expect(screen.getByText('正式版')).toBeTruthy();
+    expect(screen.queryByText('正式版')).toBeNull();
     expect(screen.getByText('更新说明 (ChangeLog)')).toBeTruthy();
     expect(screen.getByText(/自动检测更新/)).toBeTruthy();
     expect(screen.getByText(/修复若干界面交互问题/)).toBeTruthy();
@@ -102,33 +89,6 @@ describe('AutoUpdateDialog', () => {
     expect(laterBtn).toBeTruthy();
     fireEvent.press(laterBtn);
     expect(handleClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('allows toggling between stable and beta release tabs and updates changelog', () => {
-    render(
-      <AutoUpdateDialog
-        visible={true}
-        onClose={jest.fn()}
-        releases={{ stable: mockStable, beta: mockBeta }}
-        preferredChannel="stable"
-      />,
-    );
-
-    // Initial preference is stable
-    expect(screen.getByText('v0.1.7')).toBeTruthy();
-    expect(screen.getByText(/自动检测更新/)).toBeTruthy();
-
-    const betaTab = screen.getByRole('button', { name: '切换到测试版' });
-    expect(betaTab).toBeTruthy();
-
-    act(() => {
-      fireEvent.press(betaTab);
-    });
-
-    // Switched to beta
-    expect(screen.getByText('v0.1.8-beta.1')).toBeTruthy();
-    expect(screen.getByText(/预览体验版/)).toBeTruthy();
-    expect(screen.getByText(/实验性新组件/)).toBeTruthy();
   });
 
   it('renders fallback copy when no changelog notes provided', () => {
@@ -141,8 +101,7 @@ describe('AutoUpdateDialog', () => {
       <AutoUpdateDialog
         visible={true}
         onClose={jest.fn()}
-        releases={{ stable: emptyNotesRelease, beta: null }}
-        preferredChannel="stable"
+        release={emptyNotesRelease}
       />,
     );
 
@@ -161,8 +120,7 @@ describe('AutoUpdateDialog', () => {
       <AutoUpdateDialog
         visible={true}
         onClose={handleClose}
-        releases={{ stable: laterRelease, beta: null }}
-        preferredChannel="stable"
+        release={laterRelease}
       />,
     );
 
@@ -186,8 +144,7 @@ describe('AutoUpdateDialog', () => {
       <AutoUpdateDialog
         visible={true}
         onClose={handleClose}
-        releases={{ stable: skippedRelease, beta: null }}
-        preferredChannel="stable"
+        release={skippedRelease}
       />,
     );
 
@@ -209,8 +166,6 @@ describe('AutoUpdateDialog - desktop in-app install', () => {
   const desktopRelease: ReleaseInfo = {
     tag: 'v0.1.7',
     version: '0.1.7',
-    channel: 'stable',
-    channelLabel: '正式版',
     publishedAt: '2026-10-13T08:00:00Z',
     notes: '• 常规维护与改进',
   };
@@ -277,8 +232,7 @@ describe('AutoUpdateDialog - desktop in-app install', () => {
       <AutoUpdateDialog
         visible={true}
         onClose={jest.fn()}
-        releases={{ stable: desktopRelease, beta: null }}
-        preferredChannel="stable"
+        release={desktopRelease}
       />,
     );
     // Let the macOS arch detection, automatic download and first progress
@@ -300,18 +254,11 @@ describe('AutoUpdateDialog - desktop in-app install', () => {
     expect(openedPaths).toEqual([]);
   });
 
-  it('keeps the user-selected beta channel when the download finishes', async () => {
+  it('keeps the selected installer after download', async () => {
     jest.useFakeTimers();
     await setAutoDownloadPreference(false);
     Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
 
-    const betaRelease: ReleaseInfo = {
-      ...desktopRelease,
-      tag: 'v0.1.8-beta.1',
-      version: '0.1.8-beta.1',
-      channel: 'beta',
-      channelLabel: '测试版',
-    };
     const downloadedUrls: string[] = [];
     const installedPaths: string[] = [];
     let done = false;
@@ -329,7 +276,7 @@ describe('AutoUpdateDialog - desktop in-app install', () => {
                 state: done ? 'done' : 'downloading',
                 downloaded_bytes: done ? 12 : 1,
                 total_bytes: 12,
-                file_path: '/tmp/Nextdo_0.1.8-beta.1_aarch64.dmg',
+                file_path: '/tmp/Nextdo_0.1.7_aarch64.dmg',
                 error: '',
               };
             }
@@ -346,31 +293,26 @@ describe('AutoUpdateDialog - desktop in-app install', () => {
       <AutoUpdateDialog
         visible={true}
         onClose={jest.fn()}
-        releases={{ stable: desktopRelease, beta: betaRelease }}
-        preferredChannel="stable"
+        release={desktopRelease}
       />,
     );
     await flush();
 
-    // 用户在弹窗里主动选 beta 并开始下载。设置页偏好仍是 stable。
-    fireEvent.press(screen.getByRole('button', { name: '切换到测试版' }));
-    expect(screen.getByText('v0.1.8-beta.1')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: '立即更新' }));
     await flush();
     expect(downloadedUrls).toHaveLength(1);
-    expect(downloadedUrls[0]).toContain('Nextdo_0.1.8-beta.1_aarch64.dmg');
+    expect(downloadedUrls[0]).toContain('Nextdo_0.1.7_aarch64.dmg');
 
-    // 下载完成时，偏好 effect 重新运行也不能把用户选的 beta 切回 stable。
     done = true;
     await act(async () => {
       jest.advanceTimersByTime(400);
     });
     await flush();
-    expect(screen.getByText('v0.1.8-beta.1')).toBeTruthy();
+    expect(screen.getByText('v0.1.7')).toBeTruthy();
 
     fireEvent.press(screen.getByRole('button', { name: '立即安装并重启' }));
     await flush();
-    expect(installedPaths).toEqual(['/tmp/Nextdo_0.1.8-beta.1_aarch64.dmg']);
+    expect(installedPaths).toEqual(['/tmp/Nextdo_0.1.7_aarch64.dmg']);
   });
 });
 
@@ -382,8 +324,6 @@ describe('AutoUpdateDialog - Android in-app install', () => {
   const androidRelease: ReleaseInfo = {
     tag: 'v0.1.7',
     version: '0.1.7',
-    channel: 'stable',
-    channelLabel: '正式版',
     publishedAt: '2026-10-13T08:00:00Z',
     notes: '• 常规维护与改进',
   };
@@ -422,8 +362,7 @@ describe('AutoUpdateDialog - Android in-app install', () => {
       <AutoUpdateDialog
         visible={true}
         onClose={jest.fn()}
-        releases={{ stable: androidRelease, beta: null }}
-        preferredChannel="stable"
+        release={androidRelease}
       />,
     );
     // The auto-download preference resolves in a microtask right after mount —
@@ -471,8 +410,7 @@ describe('AutoUpdateDialog - Android in-app install', () => {
       <AutoUpdateDialog
         visible={true}
         onClose={jest.fn()}
-        releases={{ stable: androidRelease, beta: null }}
-        preferredChannel="stable"
+        release={androidRelease}
       />,
     );
     // The auto-download preference resolves in a microtask right after mount —
@@ -562,10 +500,7 @@ describe('UpdatePromptProvider - periodic background checks', () => {
 });
 
 /**
- * 手动入口的完整下载保护场景：stable 安装包还在下载时，用户「稍后再说」
- * 关闭弹窗、把渠道改成 beta、再次手动检查。原生下载仍是 stable 任务，因此
- * 弹窗重新打开的是该任务而不是 beta；旧下载的进度 / 完成态不得写回，也
- * 绝不能让「立即安装并重启」拿到 stable 的安装包。
+ * 下载过程中检查到更新版本时，旧任务完成后不能误装旧安装包。
  */
 describe('UpdatePromptProvider - manual recheck during an active download', () => {
   const originalOS = Platform.OS;
@@ -577,7 +512,6 @@ describe('UpdatePromptProvider - manual recheck during an active download', () =
     Object.defineProperty(Platform, 'OS', { value: originalOS, configurable: true });
     (globalThis as { window?: unknown }).window = undefined;
     await setAutoDownloadPreference(true);
-    await setUpdateChannelPreference('stable');
   });
 
   /** Flush the provider check + desktop download promise chains. */
@@ -594,11 +528,10 @@ describe('UpdatePromptProvider - manual recheck during an active download', () =
     return <Button title="manual-check" onPress={prompt.checkForUpdates} />;
   }
 
-  it('never installs the stable package after switching to beta mid-download', async () => {
+  it('never installs an old package after a newer release appears mid-download', async () => {
     jest.useFakeTimers();
     await setAutoDownloadPreference(false);
     await setAutoUpdateCheckPreference(false);
-    await setUpdateChannelPreference('stable');
     // Tauri 桌面壳的 webview：同一套 IPC 命令，可精确控制下载何时完成。
     Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
 
@@ -630,23 +563,11 @@ describe('UpdatePromptProvider - manual recheck during an active download', () =
       },
     };
 
-    globalThis.fetch = jest.fn().mockResolvedValue({
+    let latest = '9.9.0';
+    globalThis.fetch = jest.fn().mockImplementation(async () => ({
       ok: true,
-      text: async () => `
-        <feed xmlns="http://www.w3.org/2005/Atom">
-          <entry>
-            <link rel="alternate" href="https://github.com/nextdo-app/nextdo/releases/tag/v9.9.0"/>
-            <updated>2026-11-20T00:00:00Z</updated>
-            <content type="html">stable notes</content>
-          </entry>
-          <entry>
-            <link rel="alternate" href="https://github.com/nextdo-app/nextdo/releases/tag/v9.9.1-beta.1"/>
-            <updated>2026-11-21T00:00:00Z</updated>
-            <content type="html">beta notes</content>
-          </entry>
-        </feed>
-      `,
-    }) as unknown as typeof fetch;
+      text: async () => `<feed><entry><link href="https://github.com/nextdo-app/nextdo/releases/tag/v${latest}"/></entry></feed>`,
+    })) as unknown as typeof fetch;
 
     render(
       <UpdatePromptProvider>
@@ -654,7 +575,6 @@ describe('UpdatePromptProvider - manual recheck during an active download', () =
       </UpdatePromptProvider>,
     );
 
-    // 1. 手动检查出 stable，点「立即更新」开始下载。
     fireEvent.press(screen.getByText('manual-check'));
     await flush();
     expect(screen.getByText('v9.9.0')).toBeTruthy();
@@ -663,28 +583,24 @@ describe('UpdatePromptProvider - manual recheck during an active download', () =
     expect(downloadedUrls).toHaveLength(1);
     expect(downloadedUrls[0]).toContain('Nextdo_9.9.0_aarch64.dmg');
 
-    // 2. 下载未结束时关闭弹窗，改渠道为 beta，再次手动检查。
     fireEvent.press(screen.getByRole('button', { name: '稍后再说' }));
     await flush(6);
-    await setUpdateChannelPreference('beta');
+    latest = '9.9.1';
     fireEvent.press(screen.getByText('manual-check'));
     await flush();
 
     // 原生桌面下载是全局单槽：任务未结束时手动入口重新打开的是**该任务**，
-    // 不是 beta。此时不能出现可点的「立即更新」，也不会发起第二次下载。
     expect(screen.getByText('v9.9.0')).toBeTruthy();
-    expect(screen.queryByText('v9.9.1-beta.1')).toBeNull();
+    expect(screen.queryByText('v9.9.1')).toBeNull();
     expect(screen.queryByRole('button', { name: '立即更新' })).toBeNull();
     expect(downloadedUrls).toHaveLength(1);
 
-    // 3. stable 的下载此时才完成。任务结束后才允许切到 beta；旧任务的结果
-    //    不得变成 beta 的安装包，「立即安装并重启」也不能出现。
     downloadDone = true;
     await act(async () => {
       jest.advanceTimersByTime(400);
     });
     await flush();
-    expect(screen.getByText('v9.9.1-beta.1')).toBeTruthy();
+    expect(screen.getByText('v9.9.1')).toBeTruthy();
     expect(screen.queryByText(/正在下载/)).toBeNull();
     expect(screen.queryByRole('button', { name: '立即安装并重启' })).toBeNull();
     expect(installedPaths).toEqual([]);

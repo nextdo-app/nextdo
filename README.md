@@ -101,7 +101,9 @@ Nextdo 严格映射大卫·艾伦（David Allen）提出的 GTD 五步法：
 
 ## 📦 下载与安装
 
-无需自行配置编译环境，直接前往 **[GitHub Releases](https://github.com/printsdf/Nextdo/releases)** 即可下载对应系统的预编译安装包：
+当前统一发布 `0.1.x`，不再区分正式版和测试版。等项目负责人明确确认满意后，再进入 `0.2` 系列。
+
+请前往 **[GitHub Releases 最新版](https://github.com/nextdo-app/nextdo/releases/latest)** 下载安装包。已安装历史 `0.2.x` 的用户需要手动下载一次，旧客户端按版本号比较，无法自动发现 `0.1.10`。安装前请备份数据，保留现有应用数据。
 
 | 平台 | 适用架构 | 安装包 / 推荐格式 | 说明 |
 | :--- | :--- | :--- | :--- |

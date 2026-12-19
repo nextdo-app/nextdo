@@ -15,10 +15,8 @@
  * `403 API rate limit exceeded`（见 `.trellis/spec/project/quality-guidelines.md`
  * 的同款记录）。未认证的客户端应用也无法附带 token，限额无解。
  *
- * 现在走的是 `github.com/<repo>/releases/latest`：它对「最新 release」做一次
- * 302 跳到 `/releases/tag/vX.Y.Z`，页��本身由 CDN 提供，不受 API 限额影响。
- * fetch 会透明地跟随跳转，最终地址就在 `response.url` 里 —— 从中取 tag 即可，
- * 一次请求、不解析 HTML。
+ * 从 releases.atom 读取版本与更新说明，无法取得时再跟随
+ * releases/latest 的 302 跳转，直接从最终地址取 tag。
  *
  * 安装包地址按 `<tag>` + 固定文件名规则**拼出来**，不再从 API 的 assets 列表读。
  * release 流水线（`.github/workflows/release.yml`）对每个平台的文件名是确定
@@ -26,7 +24,7 @@
  * 成立。代价是万一某个平台当次没产出，按钮会 404 —— 所以「查看全部安装包」
  * 这个入口任何时候都渲染，用户总能自己找到文件。
  *
- * 本模块负责 URL 拼接、版本号比较、tag 解析、按平台拼安装包，以及唯一一次
+ * 本模块负责 URL 拼接、版本号比较、tag 解析、按平台拼安装包，以及
  * 网络调用 `fetchLatestRelease()`；平台探测与当前版本读取也在这里（都不需要
  * React）。界面只通过共享的更新弹窗（`components/auto-update-dialog.tsx`）
  * 读取检查结果，不直接触碰本模块的网络部分（component-guidelines：屏幕不碰
@@ -138,8 +136,7 @@ function comparePrerelease(left: string, right: string): number {
  *
  * 数字段逐位比较（缺失位按 0 补齐，所以 `0.2` == `0.2.0`）；数字段全等时
  * 正式版高于预发布版（`0.1.4` > `0.1.4-beta.1`），两个预发布版按
- * `comparePrerelease` 逐段比。预发布版低于同号正式版这条正是本应用的日常
- * 场景：本地跑的是 `0.1.3-beta.1`，仓库最新 release 是 `v0.1.3`。
+ * `comparePrerelease` 逐段比，兼容历史版本号。
  */
 export function compareVersions(a: string, b: string): number {
   const left = parseVersion(a);
@@ -157,61 +154,7 @@ export function compareVersions(a: string, b: string): number {
   return comparePrerelease(left.prerelease, right.prerelease);
 }
 
-/* ------------------------------------------------------------------ *
- * 版本渠道识别（Issue #14 核心机制）
- * ------------------------------------------------------------------ */
-
-/** 应用版本发布渠道。 */
-export type ReleaseChannel = 'stable' | 'beta' | 'alpha' | 'rc' | 'dev';
-
-/**
- * 根据版本号解析其所属的发布渠道。
- *
- * - 纯三段数字（如 0.1.4）为 stable（正式版）。
- * - 包含 -beta.N 为 beta（测试版）。
- * - 包含 -alpha.N 为 alpha（内测版）。
- * - 包含 -rc.N 为 rc（候选发布版）。
- * - 其他预发布标识归为 dev（开发版）。
- */
-export function getReleaseChannel(version: string): ReleaseChannel {
-  const parsed = parseVersion(version);
-  if (parsed.prerelease === null) return 'stable';
-  const lower = parsed.prerelease.toLowerCase();
-  if (lower.startsWith('beta')) return 'beta';
-  if (lower.startsWith('alpha')) return 'alpha';
-  if (lower.startsWith('rc')) return 'rc';
-  return 'dev';
-}
-
-/** 判断给定版本号是否为预发布/测试版本。 */
-export function isPrerelease(version: string): boolean {
-  return parseVersion(version).prerelease !== null;
-}
-
-/** 获取发布渠道的中文显示标签。 */
-export function getChannelLabel(channel: ReleaseChannel): string {
-  switch (channel) {
-    case 'beta':
-      return '测试版';
-    case 'alpha':
-      return '内测版';
-    case 'rc':
-      return '候选版';
-    case 'dev':
-      return '开发版';
-    case 'stable':
-      return '正式版';
-  }
-}
-
-/* ------------------------------------------------------------------ *
- * 更新渠道偏好持久化（Issue #18：用户自选更新目标渠道）
- * ------------------------------------------------------------------ */
-
-/** 用户偏好的更新渠道：正式版（稳定推荐）或测试版（优先尝鲜）。 */
-export type UpdateChannelPreference = 'stable' | 'beta';
-
-export const UPDATE_CHANNEL_PREFERENCE_KEY = 'nextdo.settings.update-channel-preference';
+// 自动检查与自动下载保持各自的设备偏好。
 export const AUTO_UPDATE_CHECK_KEY = 'nextdo.settings.auto-update-check';
 
 interface KeyValue {
@@ -270,36 +213,6 @@ function createStorage(): KeyValue {
 }
 
 const preferenceStorage = createStorage();
-
-/**
- * 获取当前持久化的更新渠道偏好。
- *
- * 默认策略：
- * - 若当前运行版本本身是预发布版本（如 -beta），默认倾向于测试版；
- * - 若当前运行版本是正式版，默认倾向于正式版（避免误导普通用户）。
- */
-export async function getUpdateChannelPreference(): Promise<UpdateChannelPreference> {
-  try {
-    const stored = await preferenceStorage.getItem(UPDATE_CHANNEL_PREFERENCE_KEY);
-    if (stored === 'beta' || stored === 'stable') {
-      return stored;
-    }
-  } catch {
-    // 降级回退到默认
-  }
-  return currentAppChannel() !== 'stable' ? 'beta' : 'stable';
-}
-
-/**
- * 持久化保存用户的更新渠道偏好。
- */
-export async function setUpdateChannelPreference(pref: UpdateChannelPreference): Promise<void> {
-  try {
-    await preferenceStorage.setItem(UPDATE_CHANNEL_PREFERENCE_KEY, pref);
-  } catch {
-    // 忽略异常
-  }
-}
 
 /**
  * 获取是否开启自动检查更新（默认开启）。
@@ -423,8 +336,6 @@ export async function isUpdateSuppressed(version: string): Promise<boolean> {
 export interface ReleaseInfo {
   tag: string;
   version: string;
-  channel: ReleaseChannel;
-  channelLabel: string;
   publishedAt: string | null;
   /** 该版本的更新说明（ChangeLog / Release Notes）。 */
   notes: string | null;
@@ -546,7 +457,6 @@ export function parseAtomFeedEntries(atomXml: string): ReleaseInfo[] {
 
     const updatedMatch = /<updated>([^<]+)<\/updated>/.exec(block);
     const publishedAt = updatedMatch && updatedMatch[1] ? updatedMatch[1].trim() : null;
-    const channel = getReleaseChannel(version);
 
     const contentMatch = /<content[^>]*>([\s\S]*?)<\/content>/.exec(block);
     const notes = contentMatch && contentMatch[1] ? cleanAtomReleaseNotes(contentMatch[1]) : null;
@@ -554,8 +464,6 @@ export function parseAtomFeedEntries(atomXml: string): ReleaseInfo[] {
     entries.push({
       tag: rawTag,
       version,
-      channel,
-      channelLabel: getChannelLabel(channel),
       publishedAt,
       notes,
     });
@@ -563,81 +471,12 @@ export function parseAtomFeedEntries(atomXml: string): ReleaseInfo[] {
   return entries;
 }
 
-/** 两个渠道的最新版本记录（支持独立展示与选择）。 */
-export interface DualChannelReleases {
-  stable: ReleaseInfo | null;
-  beta: ReleaseInfo | null;
+// 统一发布前已发过 0.2.0 至 0.2.7。它们的版本号更高，但代码早于 0.1.10。
+// 历史预发布标签也不能成为更新目标。Atom 和重定向共用同一规则。
+function isUpdateTag(tag: string): boolean {
+  return /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag) && !/^v0\.2\.[0-7]$/.test(tag);
 }
 
-/**
- * 从全部 release 记录中筛选正式版与测试版的最新版本。
- */
-export function pickDualChannelReleases(entries: ReleaseInfo[]): DualChannelReleases {
-  let bestStable: ReleaseInfo | null = null;
-  let bestBeta: ReleaseInfo | null = null;
-
-  for (const entry of entries) {
-    if (entry.channel === 'stable') {
-      if (bestStable === null || compareVersions(entry.version, bestStable.version) > 0) {
-        bestStable = entry;
-      }
-    } else if (entry.channel === 'beta' || entry.channel === 'alpha' || entry.channel === 'rc') {
-      if (bestBeta === null || compareVersions(entry.version, bestBeta.version) > 0) {
-        bestBeta = entry;
-      }
-    }
-  }
-  return { stable: bestStable, beta: bestBeta };
-}
-
-/**
- * 根据发布渠道从 tag 候选列表中挑选最新版本。
- *
- * 渠道过滤规则：
- * - stable: 仅接受正式版（如 v0.1.4）。
- * - beta: 接受测试版（beta）与正式版（stable）。
- * - alpha: 接受内测版（alpha）、测试版（beta）与正式版（stable）。
- * - rc: 接受候选版（rc）与正式版（stable）。
- * - dev: 接受所有渠道版本。
- *
- * 在符合条件的候选 tag 中，使用 `compareVersions` 挑选版本号最高的一个返回。
- */
-export function pickLatestReleaseForChannel(
-  tags: string[],
-  channel: ReleaseChannel,
-): LatestRelease | null {
-  const isCandidate = (candidateChannel: ReleaseChannel): boolean => {
-    switch (channel) {
-      case 'stable':
-        return candidateChannel === 'stable';
-      case 'beta':
-        return candidateChannel === 'beta' || candidateChannel === 'stable';
-      case 'alpha':
-        return candidateChannel === 'alpha' || candidateChannel === 'beta' || candidateChannel === 'stable';
-      case 'rc':
-        return candidateChannel === 'rc' || candidateChannel === 'stable';
-      case 'dev':
-        return true;
-    }
-  };
-
-  let bestTag: string | null = null;
-  let bestVersion: string | null = null;
-
-  for (const tag of tags) {
-    const version = tag.replace(/^v/i, '');
-    const candChannel = getReleaseChannel(version);
-    if (!isCandidate(candChannel)) continue;
-
-    if (bestVersion === null || compareVersions(version, bestVersion) > 0) {
-      bestTag = tag;
-      bestVersion = version;
-    }
-  }
-
-  if (bestTag === null || bestVersion === null) return null;
-  return { tag: bestTag, version: bestVersion };
-}
 
 /**
  * 安装包命名规则：release 流水线给每个平台产出的文件名后缀（与版本号无关，
@@ -758,11 +597,6 @@ export function currentAppVersion(): string {
   return Constants.expoConfig?.version ?? '';
 }
 
-/** 本机当前应用版本所属渠道。 */
-export function currentAppChannel(): ReleaseChannel {
-  return getReleaseChannel(currentAppVersion());
-}
-
 /**
  * macOS 的 CPU 架构。`.dmg` 按架构分发的，所以必须知道本机是哪种，
  * 否则用户要么下错装不上，要么被两个按钮逼着猜。
@@ -838,12 +672,9 @@ export type UpdateFailureReason = 'network' | 'http' | 'payload';
 
 /** `fetchLatestRelease` 的结果——不抛异常，调用方按 `ok` 分支。 */
 export type LatestReleaseResult =
-  | { ok: true; release: LatestRelease }
+  | { ok: true; release: ReleaseInfo }
   | { ok: false; reason: UpdateFailureReason };
 
-/**
- * 从 GitHub `/releases/latest` 请求最新的正式版本。
- */
 async function fetchReleaseFromLatest(): Promise<LatestReleaseResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => {
@@ -856,8 +687,8 @@ async function fetchReleaseFromLatest(): Promise<LatestReleaseResult> {
     });
     if (!response.ok) return { ok: false, reason: 'http' };
     const tag = parseLatestTag(response.url);
-    if (tag === null) return { ok: false, reason: 'payload' };
-    return { ok: true, release: { tag, version: tag.replace(/^v/i, '') } };
+    if (!tag || !isUpdateTag(tag)) return { ok: false, reason: 'payload' };
+    return { ok: true, release: { tag, version: tag.slice(1), publishedAt: null, notes: null } };
   } catch {
     return { ok: false, reason: 'network' };
   } finally {
@@ -865,143 +696,31 @@ async function fetchReleaseFromLatest(): Promise<LatestReleaseResult> {
   }
 }
 
-/**
- * 从 GitHub `releases.atom` Feed 提取指定渠道的最新版本。
- */
-async function fetchReleaseFromAtom(channel: ReleaseChannel): Promise<LatestReleaseResult> {
+/** 统一的更新入口。仅在 Feed 不可用或没有有效版本时请求 latest。 */
+export async function fetchLatestRelease(): Promise<LatestReleaseResult> {
   const controller = new AbortController();
-  const timer = setTimeout(() => {
-    controller.abort();
-  }, REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(releasesAtomUrl(), {
-      signal: controller.signal,
-    });
-    if (!response.ok) return { ok: false, reason: 'http' };
-    const text = await response.text();
-    const tags = parseAtomFeedTags(text);
-    const release = pickLatestReleaseForChannel(tags, channel);
-    if (release === null) return { ok: false, reason: 'payload' };
-    return { ok: true, release };
-  } catch {
-    return { ok: false, reason: 'network' };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * 请求指定发布渠道的「最新版本」。地址带加速代理前缀，超时 10 秒。
- *
- * 策略：
- * 1. 若为 stable（正式版），直接查 releases/latest（快速 302 跟随，且 GitHub 保证只返回最新正式版）。
- * 2. 若为非正式版渠道（如 beta、alpha 等）：GitHub 的 releases/latest 接口只返回正式版，
- *    会忽略所有预发布版本（如 beta.4）。因此优先从 releases.atom feed 拿全量 release 列表挑选对应渠道版本；
- *    若 atom 请求或解析异常，平滑降级回退到 releases/latest 兜底。
- *
- * 失败分三类：`network`（连不上/超时/被 CORS 拦）、`http`（代理返回非 2xx）、
- * `payload`（没有找到符合渠道的 release tag）。
- */
-export async function fetchLatestRelease(
-  channel: ReleaseChannel = 'stable',
-): Promise<LatestReleaseResult> {
-  if (channel === 'stable') {
-    return fetchReleaseFromLatest();
-  }
-
-  const atomResult = await fetchReleaseFromAtom(channel);
-  if (atomResult.ok) {
-    return atomResult;
-  }
-
-  // 降级兜底：如果 atom feed 访问失败或未匹配到，尝试 releases/latest
-  const latestResult = await fetchReleaseFromLatest();
-  if (latestResult.ok) {
-    return latestResult;
-  }
-
-  // 均失败时返回 atom 的错误原因
-  return atomResult;
-}
-
-/** 双渠道版本检索结果。 */
-export type DualChannelResult =
-  | { ok: true; releases: DualChannelReleases }
-  | { ok: false; reason: UpdateFailureReason };
-
-/**
- * 同时检查正式版与测试版的最新版本（Issue #18 核心方法）。
- *
- * 优先拉取 releases.atom（包含预发布版在内的所有 release 记录），
- * 若访问成功且解析到有效版本，则返回双渠道最新版本；
- * 若 atom 访问失败或未匹配到，平滑降级到 releases/latest 拿正式版兜底；
- * 均失败时返回失败原因。
- */
-export async function fetchDualChannelReleases(): Promise<DualChannelResult> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => {
-    controller.abort();
-  }, REQUEST_TIMEOUT_MS);
-  let atomErrorReason: UpdateFailureReason;
-  try {
-    const response = await fetch(releasesAtomUrl(), {
-      signal: controller.signal,
-    });
+    const response = await fetch(releasesAtomUrl(), { signal: controller.signal });
     if (response.ok) {
       if (typeof response.text === 'function') {
-        const text = await response.text();
-        const entries = parseAtomFeedEntries(text);
-        const dual = pickDualChannelReleases(entries);
-        if (dual.stable !== null || dual.beta !== null) {
-          return { ok: true, releases: dual };
-        }
+        const entries = parseAtomFeedEntries(await response.text());
+        const release = entries
+          .filter((entry) => isUpdateTag(entry.tag))
+          .sort((a, b) => compareVersions(b.version, a.version))[0];
+        if (release) return { ok: true, release };
       }
-      // 容错兼容：如果未提供 text() 函数但 url 包含 tag（如单测仅 mock 了 302 url）
-      const fallbackTag = parseLatestTag(response.url);
-      if (fallbackTag !== null) {
-        const version = fallbackTag.replace(/^v/i, '');
-        const channel = getReleaseChannel(version);
-        const info: ReleaseInfo = {
-          tag: fallbackTag,
-          version,
-          channel,
-          channelLabel: getChannelLabel(channel),
-          publishedAt: null,
-          notes: null,
-        };
-        return {
-          ok: true,
-          releases: {
-            stable: channel === 'stable' ? info : null,
-            beta: channel !== 'stable' ? info : null,
-          },
-        };
+      const tag = parseLatestTag(response.url);
+      if (tag && isUpdateTag(tag)) {
+        return { ok: true, release: { tag, version: tag.slice(1), publishedAt: null, notes: null } };
       }
-      atomErrorReason = 'payload';
-    } else {
-      atomErrorReason = 'http';
     }
   } catch {
-    atomErrorReason = 'network';
+    // 代理可能不提供 Atom，继续用独立的超时请求 latest。
   } finally {
     clearTimeout(timer);
   }
-
-  // 降级兜底：尝试 releases/latest（仅能获取正式版）
-  const latestResult = await fetchReleaseFromLatest();
-  if (latestResult.ok) {
-    const stableInfo: ReleaseInfo = {
-      tag: latestResult.release.tag,
-      version: latestResult.release.version,
-      channel: 'stable',
-      channelLabel: '正式版',
-      publishedAt: null,
-      notes: null,
-    };
-    return { ok: true, releases: { stable: stableInfo, beta: null } };
-  }
-
-  return { ok: false, reason: latestResult.reason ?? atomErrorReason };
+  return fetchReleaseFromLatest();
 }
 
 /**

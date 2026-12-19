@@ -30,7 +30,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Button, cn } from '@nextdo/ui';
+import { Button } from '@nextdo/ui';
 import {
   canInstallUpdateInApp,
   compareVersions,
@@ -39,11 +39,10 @@ import {
   detectMacArch,
   detectUpdatePlatform,
   downloadAndroidUpdate,
-  fetchDualChannelReleases,
+  fetchLatestRelease,
   formatReleaseDate,
   getAutoDownloadPreference,
   getAutoUpdateCheckPreference,
-  getUpdateChannelPreference,
   installAndroidUpdate,
   installDesktopUpdateAndRestart,
   isTauriDesktop,
@@ -59,11 +58,9 @@ import {
   startDesktopDownload,
   type AndroidAbi,
   type DesktopDownloadProgress,
-  type DualChannelReleases,
   type MacArch,
   type ReleaseDownload,
   type ReleaseInfo,
-  type UpdateChannelPreference,
   type UpdateFailureReason,
 } from '@/lib/app-update';
 
@@ -76,18 +73,13 @@ const INITIAL_CHECK_DELAY_MS = 1500;
 export interface AutoUpdateDialogProps {
   visible: boolean;
   onClose: () => void;
-  releases: {
-    stable: ReleaseInfo | null;
-    beta: ReleaseInfo | null;
-  };
-  preferredChannel: UpdateChannelPreference;
+  release: ReleaseInfo | null;
 }
 
 export const AutoUpdateDialog = memo(function AutoUpdateDialog({
   visible,
   onClose,
-  releases,
-  preferredChannel,
+  release,
 }: AutoUpdateDialogProps) {
   const currentVersion = currentAppVersion();
   const platform = detectUpdatePlatform();
@@ -97,7 +89,6 @@ export const AutoUpdateDialog = memo(function AutoUpdateDialog({
 
   const [macArch, setMacArch] = useState<MacArch | null>(null);
   const [androidAbi, setAndroidAbi] = useState<AndroidAbi>('arm64-v8a');
-  const [selectedChannel, setSelectedChannel] = useState<'stable' | 'beta'>('stable');
   const [downloadState, setDownloadState] = useState<
     | { kind: 'idle' }
     | { kind: 'downloading'; downloadedBytes: number; totalBytes: number }
@@ -117,8 +108,6 @@ export const AutoUpdateDialog = memo(function AutoUpdateDialog({
    * release，直到任务结束才允许切目标。
    */
   const taskReleaseRef = useRef<ReleaseInfo | null>(null);
-  /** 任务期间渠道偏好真的发生变化时置位，任务结束后再应用。 */
-  const pendingChannelPreferenceRef = useRef(false);
 
   useEffect(() => {
     if (!visible) return;
@@ -137,52 +126,10 @@ export const AutoUpdateDialog = memo(function AutoUpdateDialog({
     }
   }, [platform]);
 
-  const { stable, beta } = releases;
-
-  // 判定哪些 release 属于比本机版本更新的新版本
-  const stableIsNewer =
-    stable !== null && (currentVersion === '' || compareVersions(stable.version, currentVersion) > 0);
-  const betaIsNewer =
-    beta !== null && (currentVersion === '' || compareVersions(beta.version, currentVersion) > 0);
-
   // 下载 / 安装任务进行中：锁定发起时的 release，不允许目标切换。
   const downloadTaskActive = downloadState.kind === 'downloading' || installing;
 
-  // 渠道偏好（或可用渠道）变化时应用新的默认渠道。任务期间原生下载槽仍在
-  // 为旧版本工作，先记下这次变化，等任务结束后再应用。
-  useEffect(() => {
-    if (downloadTaskActive) {
-      pendingChannelPreferenceRef.current = true;
-      return;
-    }
-    if (preferredChannel === 'beta' && betaIsNewer) {
-      setSelectedChannel('beta');
-    } else if (stableIsNewer) {
-      setSelectedChannel('stable');
-    } else if (betaIsNewer) {
-      setSelectedChannel('beta');
-    }
-  }, [preferredChannel, stableIsNewer, betaIsNewer]);
-
-  // 只应用任务期间真正发生过的偏好变化。任务完成本身不是重置用户选择的
-  // 理由：用户在弹窗里主动选了 beta 并下载完成时，必须继续显示 beta。
-  useEffect(() => {
-    if (downloadTaskActive || !pendingChannelPreferenceRef.current) return;
-    pendingChannelPreferenceRef.current = false;
-    if (preferredChannel === 'beta' && betaIsNewer) {
-      setSelectedChannel('beta');
-    } else if (stableIsNewer) {
-      setSelectedChannel('stable');
-    } else if (betaIsNewer) {
-      setSelectedChannel('beta');
-    }
-  }, [downloadTaskActive, preferredChannel, stableIsNewer, betaIsNewer]);
-
-  const inferredRelease: ReleaseInfo | null =
-    selectedChannel === 'beta' ? beta ?? stable : stable ?? beta;
-  const activeRelease: ReleaseInfo | null = downloadTaskActive
-    ? taskReleaseRef.current ?? inferredRelease
-    : inferredRelease;
+  const activeRelease = downloadTaskActive ? taskReleaseRef.current ?? release : release;
 
   const downloads: ReleaseDownload[] = useMemo(() => {
     if (!activeRelease) return [];
@@ -213,7 +160,7 @@ export const AutoUpdateDialog = memo(function AutoUpdateDialog({
 
   /**
    * 当前弹窗展示的 release tag。下载是异步的，用户可能先关掉弹窗、去设置页
-   * 切换渠道，再手动检查出另一个目标版本；这时旧下载的回调不允许再改状态，
+   * 再手动检查出另一个目标版本；这时旧下载的回调不允许再改状态，
    * 否则会把旧安装包的进度 / 完成态显示在新版本上。
    */
   const activeReleaseTagRef = useRef<string | null>(null);
@@ -221,7 +168,7 @@ export const AutoUpdateDialog = memo(function AutoUpdateDialog({
     activeReleaseTagRef.current = activeRelease?.tag ?? null;
   }, [activeRelease?.tag]);
 
-  // 换版本（或切换渠道）时丢弃上一份下载状态，避免把旧安装包当成新版本安装。
+  // 换版本时丢弃上一份下载状态，避免把旧安装包当成新版本安装。
   useEffect(() => {
     stopPolling();
     setDownloadState({ kind: 'idle' });
@@ -243,7 +190,7 @@ export const AutoUpdateDialog = memo(function AutoUpdateDialog({
         return;
       }
 
-      // 这次下载属于哪个版本。目标版本一变（例如关掉弹窗、切换渠道后手动
+      // 这次下载属于哪个版本。目标版本一变（例如关掉弹窗、稍后手动
       // 重查），旧下载的异步回调就必须作废。
       const startedTag = activeRelease?.tag ?? null;
       const stillCurrent = () => activeReleaseTagRef.current === startedTag;
@@ -410,30 +357,9 @@ export const AutoUpdateDialog = memo(function AutoUpdateDialog({
           {/* Header */}
           <View className="gap-1.5 pb-3 border-b border-border/60 dark:border-border-dark/60">
             <View className="flex-row items-center justify-between">
-              <View className="flex-row items-center gap-2">
                 <Text className="font-display text-lg font-bold text-ink dark:text-ink-dark">
                   发现新版本
                 </Text>
-                <View
-                  className={cn(
-                    'rounded-full px-2.5 py-0.5',
-                    activeRelease.channel === 'stable'
-                      ? 'bg-surface-container dark:bg-surface-container-dark'
-                      : 'bg-accent/15 dark:bg-accent-dark/20',
-                  )}
-                >
-                  <Text
-                    className={cn(
-                      'font-sans text-xs font-semibold',
-                      activeRelease.channel === 'stable'
-                        ? 'text-muted dark:text-muted-dark'
-                        : 'text-accent dark:text-accent-dark',
-                    )}
-                  >
-                    {activeRelease.channelLabel}
-                  </Text>
-                </View>
-              </View>
               <Text className="font-sans text-base font-bold text-accent dark:text-accent-dark">
                 v{activeRelease.version}
               </Text>
@@ -449,58 +375,6 @@ export const AutoUpdateDialog = memo(function AutoUpdateDialog({
                 </Text>
               ) : null}
             </View>
-
-            {/* 多渠道切换 pill */}
-            {stableIsNewer && betaIsNewer && stable && beta ? (
-              <View className="flex-row gap-2 pt-2">
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="切换到正式版"
-                  onPress={() => setSelectedChannel('stable')}
-                  disabled={downloadState.kind === 'downloading' || installing}
-                  className={cn(
-                    'flex-1 items-center justify-center rounded-lg border py-1.5 px-2',
-                    selectedChannel === 'stable'
-                      ? 'border-accent bg-accent/15 dark:border-accent-dark dark:bg-accent-dark/20'
-                      : 'border-border/60 bg-surface dark:border-border-dark dark:bg-surface-dark',
-                  )}
-                >
-                  <Text
-                    className={cn(
-                      'font-sans text-xs font-semibold',
-                      selectedChannel === 'stable'
-                        ? 'text-accent dark:text-accent-dark'
-                        : 'text-muted dark:text-muted-dark',
-                    )}
-                  >
-                    正式版 v{stable.version}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="切换到测试版"
-                  onPress={() => setSelectedChannel('beta')}
-                  disabled={downloadState.kind === 'downloading' || installing}
-                  className={cn(
-                    'flex-1 items-center justify-center rounded-lg border py-1.5 px-2',
-                    selectedChannel === 'beta'
-                      ? 'border-accent bg-accent/15 dark:border-accent-dark dark:bg-accent-dark/20'
-                      : 'border-border/60 bg-surface dark:border-border-dark dark:bg-surface-dark',
-                  )}
-                >
-                  <Text
-                    className={cn(
-                      'font-sans text-xs font-semibold',
-                      selectedChannel === 'beta'
-                        ? 'text-accent dark:text-accent-dark'
-                        : 'text-muted dark:text-muted-dark',
-                    )}
-                  >
-                    测试版 v{beta.version}
-                  </Text>
-                </Pressable>
-              </View>
-            ) : null}
           </View>
 
           {/* ChangeLog 内容区 */}
@@ -736,7 +610,6 @@ interface UpdateStatusDialogProps {
   visible: boolean;
   status: 'checking' | 'up-to-date' | 'failed';
   currentVersion: string;
-  releases: DualChannelReleases;
   failureReason: UpdateFailureReason | null;
   onClose: () => void;
   onRetry: () => void;
@@ -750,7 +623,6 @@ function UpdateStatusDialog({
   visible,
   status,
   currentVersion,
-  releases,
   failureReason,
   onClose,
   onRetry,
@@ -793,13 +665,6 @@ function UpdateStatusDialog({
               <Text className="font-sans text-base font-bold text-ink dark:text-ink-dark">
                 已是最新版本（当前版本 {currentVersion || '0.0.0'}）
               </Text>
-              {releases.stable !== null || releases.beta !== null ? (
-                <Text className="font-sans text-xs text-muted dark:text-muted-dark">
-                  {releases.stable !== null ? `正式版：v${releases.stable.version}` : ''}
-                  {releases.stable !== null && releases.beta !== null ? ' · ' : ''}
-                  {releases.beta !== null ? `测试版：v${releases.beta.version}` : ''}
-                </Text>
-              ) : null}
             </View>
           ) : (
             <View className="gap-1.5 py-5">
@@ -839,8 +704,7 @@ function UpdateStatusDialog({
 export function UpdatePromptProvider({ children }: { children?: ReactNode }) {
   const [visible, setVisible] = useState(false);
   const [status, setStatus] = useState<UpdatePromptStatus>('checking');
-  const [releases, setReleases] = useState<DualChannelReleases>({ stable: null, beta: null });
-  const [preferredChannel, setPreferredChannelState] = useState<UpdateChannelPreference>('stable');
+  const [release, setRelease] = useState<ReleaseInfo | null>(null);
   const [failureReason, setFailureReason] = useState<UpdateFailureReason | null>(null);
   const [checking, setChecking] = useState(false);
 
@@ -880,8 +744,7 @@ export function UpdatePromptProvider({ children }: { children?: ReactNode }) {
 
     const requestId = ++requestRef.current;
     try {
-      const pref = await getUpdateChannelPreference();
-      const result = await fetchDualChannelReleases();
+      const result = await fetchLatestRelease();
       if (!mountedRef.current || requestId !== requestRef.current) return;
 
       if (!result.ok) {
@@ -892,17 +755,9 @@ export function UpdatePromptProvider({ children }: { children?: ReactNode }) {
         return;
       }
 
-      const { stable, beta } = result.releases;
       const currentVer = currentAppVersion();
-      const stableIsNewer =
-        stable !== null && (currentVer === '' || compareVersions(stable.version, currentVer) > 0);
-      const betaIsNewer =
-        beta !== null && (currentVer === '' || compareVersions(beta.version, currentVer) > 0);
-
-      setReleases(result.releases);
-      setPreferredChannelState(pref);
-
-      if (!stableIsNewer && !betaIsNewer) {
+      setRelease(result.release);
+      if (currentVer !== '' && compareVersions(result.release.version, currentVer) <= 0) {
         // 手动检查明确告诉用户「已是最新」；后台检查保持安静。
         if (manual) setStatus('up-to-date');
         return;
@@ -911,16 +766,7 @@ export function UpdatePromptProvider({ children }: { children?: ReactNode }) {
       if (!manual) {
         // 后台提醒遵守「稍后再说 / 跳过此版本」。手动检查是用户的明确动作，
         // 不因静默记录而隐藏结果。
-        const targetRelease =
-          pref === 'beta'
-            ? betaIsNewer && beta !== null
-              ? beta
-              : stable
-            : stableIsNewer && stable !== null
-              ? stable
-              : beta;
-        if (targetRelease === null) return;
-        if (await isUpdateSuppressed(targetRelease.version)) return;
+        if (await isUpdateSuppressed(result.release.version)) return;
         // 等待期间用户可能已经打开/关闭弹窗，或发起了新的检查。
         if (!mountedRef.current || requestId !== requestRef.current || visibleRef.current) return;
       }
@@ -981,14 +827,12 @@ export function UpdatePromptProvider({ children }: { children?: ReactNode }) {
       <AutoUpdateDialog
         visible={visible && status === 'available'}
         onClose={close}
-        releases={releases}
-        preferredChannel={preferredChannel}
+        release={release}
       />
       <UpdateStatusDialog
         visible={visible && status !== 'available'}
         status={status === 'available' ? 'checking' : status}
         currentVersion={currentAppVersion()}
-        releases={releases}
         failureReason={failureReason}
         onClose={close}
         onRetry={checkForUpdates}
