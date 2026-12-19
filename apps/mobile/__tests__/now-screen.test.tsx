@@ -813,6 +813,31 @@ describe('Now screen', () => {
     ).toBe(true);
   });
 
+  it('explains the earlier deadline only on the winning card', async () => {
+    const now = Date.now();
+    setPool([
+      nextAction({
+        id: 'exam',
+        title: '考试开卷材料',
+        estMinutes: 20,
+        value: 5,
+        deadline: new Date(now + 47 * 3_600_000).toISOString(),
+      }),
+      nextAction({
+        id: 'reading',
+        title: 'SML 论文阅读',
+        estMinutes: 30,
+        value: 3,
+        deadline: new Date(now + 30 * 3_600_000).toISOString(),
+      }),
+    ]);
+    renderRouter('app', { initialUrl: '/(tabs)/now' });
+    await waitFor(() => expect(screen.getByText('★ 临期事项中最早截止')).toBeTruthy());
+    fireEvent.press(screen.getByRole('button', { name: '换一个' }));
+    await waitFor(() => expect(screen.queryByText(/临期事项中最早截止/)).toBeNull());
+    expect(skipCalls.args[0]).toMatchObject({ actionId: 'reading' });
+  });
+
   it('"换一个" rotates through the eligible list, writes each skip once, and wraps (AC3)', async () => {
     setPool([
       nextAction({ id: 'top', title: '头任务', value: 5, estMinutes: 25 }),

@@ -545,7 +545,7 @@ describe('settings update-check block', () => {
 
     expect(screen.getByText('应用更新')).toBeTruthy();
     expect(screen.getByText(/当前版本 0\.1\.3/)).toBeTruthy();
-    expect(screen.getByText('正式版')).toBeTruthy();
+    expect(screen.queryByText('更新渠道偏好')).toBeNull();
     expect(screen.getByRole('button', { name: '检查更新' })).toBeTruthy();
     // No silent polling — the check is the user's action.
     expect(mockUpdateFetch).not.toHaveBeenCalled();
@@ -707,7 +707,7 @@ describe('settings update-check block', () => {
     expect(screen.getByText('v0.1.10')).toBeTruthy();
   });
 
-  it('beta preference selects the beta release when both channels are newer', async () => {
+  it('ignores legacy beta tags and offers only the numeric release', async () => {
     const atomXml = `
       <feed xmlns="http://www.w3.org/2005/Atom">
         <entry>
@@ -724,15 +724,9 @@ describe('settings update-check block', () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
 
-    fireEvent.press(screen.getByRole('button', { name: '偏好测试版渠道' }));
-    await flush();
-
     await pressCheckForUpdate();
 
-    // The dialog opens on the preferred channel and allows switching back.
-    expect(screen.getByText('v0.1.5-beta.1')).toBeTruthy();
-    fireEvent.press(screen.getByRole('button', { name: '切换到正式版' }));
-    await flush();
+    expect(screen.queryByText('v0.1.5-beta.1')).toBeNull();
     expect(screen.getByText('v0.1.4')).toBeTruthy();
   });
 

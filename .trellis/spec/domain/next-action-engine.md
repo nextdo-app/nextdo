@@ -141,6 +141,13 @@ counter.
 with a `calendar-preempt` eligibility reason; ranking applies to the rest. It stays in
 `eligible`, so "换一个" still works.
 
+## Deadline priority
+
+After calendar preemption, overdue hard deadlines share first priority. Hard
+deadlines within `DEADLINE_SOON_HOURS` (48 hours inclusive) follow in chronological
+order. Equal priorities and all other work use the Eisenhower quadrant, then
+the weighted score. Soft dates affect the quadrant and score only.
+
 ## Value Ranking (Proposal §6.2) — fixed v1 weights, exact formula
 
 Weights are a named constant in `packages/core/src/engine/weights.ts` (v1 defaults;
@@ -174,7 +181,9 @@ weighted. **"Why this?"** is a presentation concern: it renders up to 3 reasons 
 the score reasons plus `window-open` / `calendar-preempt`, drops `context-match`
 (the retired 场景 feature, #46) and the always-true `time-fits` / `dependency-clear`,
 and stars the first score reason (the primary driver). The block is hidden when no
-displayable reason remains. The engine output itself is unchanged.
+displayable reason remains. When two upcoming hard deadlines are in the soon
+window and the first is strictly earlier, `recommend` puts its deadline reason
+first with detail `earliest-deadline`. The numeric score stays unchanged.
 
 **Worked example (Proposal §6.2, `availableMinutes = 60`), a required regression test:**
 

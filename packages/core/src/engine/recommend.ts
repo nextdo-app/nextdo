@@ -19,7 +19,9 @@ import type {
 interface Entry {
   candidate: CandidateAction;
   scored: ScoredAction;
-  /** Index into `QUADRANT_ORDER` — the primary sort key (issue #16). */
+  /** Overdue deadlines share the first slot. Infinity leaves ordinary work to the matrix. */
+  priorityDeadline: number;
+  deadlineMs: number;
   quadrantRank: number;
 }
 
@@ -30,6 +32,21 @@ export function recommend(input: EngineInput): EngineOutput {
   // get a full score and are internally tie-broken for determinism.
   const preemptedEntries = preempted.map((c) => toEntry(c, input, true)).sort(compareEntries);
   const rankedEntries = ranked.map((c) => toEntry(c, input, false)).sort(compareEntries);
+  const [first, second] = rankedEntries;
+  if (
+    first &&
+    second &&
+    first.priorityDeadline > input.now.getTime() &&
+    first.priorityDeadline < second.priorityDeadline &&
+    Number.isFinite(second.priorityDeadline)
+  ) {
+    // The deadline decided the order even if value contributed more points.
+    first.scored.reasons = [
+      { type: 'score', code: 'deadline-urgency', detail: 'earliest-deadline' },
+      ...first.scored.reasons.filter((reason) => reason.code !== 'deadline-urgency'),
+    ];
+  }
+
   const eligible: ScoredAction[] = [...preemptedEntries, ...rankedEntries].map(
     (entry) => entry.scored,
   );
@@ -49,10 +66,16 @@ export function recommend(input: EngineInput): EngineOutput {
 function toEntry(candidate: CandidateAction, input: EngineInput, preempted: boolean): Entry {
   const s = scoreCandidate(candidate, input);
   const reasons: Reason[] = [...s.reasons, ...eligibilityReasons(candidate, preempted)];
+  const quadrant = quadrantOf(candidate, input);
+  const deadlineMs = candidate.deadline === undefined ? Infinity : Date.parse(candidate.deadline);
+  // Reuse the matrix's soon window. A soft dueDate alone has no hard cutoff.
+  const urgent = quadrant === 'important-urgent' || quadrant === 'urgent';
   return {
     candidate,
     scored: { actionId: candidate.id, score: s.score, reasons },
-    quadrantRank: QUADRANT_ORDER.indexOf(quadrantOf(candidate, input)),
+    priorityDeadline: urgent && !preempted ? Math.max(input.now.getTime(), deadlineMs) : Infinity,
+    deadlineMs,
+    quadrantRank: QUADRANT_ORDER.indexOf(quadrant),
   };
 }
 
@@ -85,30 +108,15 @@ function eligibilityReasons(candidate: CandidateAction, preempted: boolean): Rea
 }
 
 /**
- * Sort key order (issue #16):
- *   1. Eisenhower quadrant — 重要且紧急 → 不重要但紧急 → 重要但不紧急 → 都不
- *   2. score desc — within a quadrant, the existing weighted score decides
- *   3. deadline asc [nulls last], estMinutes asc, id asc — unchanged
- *
- * The quadrant outranks the score on purpose. `deadline-urgency` is one
- * weighted term, so on its own a high-value action that has been waiting
- * two weeks can still outrank something due today; the quadrant is what
- * makes the matrix's priority order actually hold. ISO datetime strings
- * compare chronologically.
+ * Near hard deadlines come first, earliest instant first. For equal deadlines
+ * and ordinary work, keep the matrix, score and deterministic tie-breaks.
  */
 function compareEntries(a: Entry, b: Entry): number {
+  if (a.priorityDeadline !== b.priorityDeadline) return a.priorityDeadline - b.priorityDeadline;
   if (a.quadrantRank !== b.quadrantRank) return a.quadrantRank - b.quadrantRank;
   if (b.scored.score !== a.scored.score) return b.scored.score - a.scored.score;
 
-  const aDeadline = a.candidate.deadline;
-  const bDeadline = b.candidate.deadline;
-  if (aDeadline !== undefined && bDeadline !== undefined) {
-    if (aDeadline !== bDeadline) return aDeadline < bDeadline ? -1 : 1;
-  } else if (aDeadline === undefined && bDeadline !== undefined) {
-    return 1; // nulls last
-  } else if (aDeadline !== undefined && bDeadline === undefined) {
-    return -1;
-  }
+  if (a.deadlineMs !== b.deadlineMs) return a.deadlineMs - b.deadlineMs;
 
   if (a.candidate.estMinutes !== b.candidate.estMinutes) {
     return a.candidate.estMinutes - b.candidate.estMinutes;

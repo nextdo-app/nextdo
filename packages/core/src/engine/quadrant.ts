@@ -7,7 +7,7 @@
  * value-5 action that has been waiting two weeks can still outrank a trivial
  * item that is due today. The quadrant is the coarse "which KIND of work
  * first" decision; the score stays the fine "which of these first" decision.
- * `recommend()` therefore sorts by quadrant, then by score.
+ * After near hard deadlines, `recommend()` sorts by quadrant, then by score.
  *
  * Deterministic by construction — `now` comes from `EngineInput`, never
  * `Date.now()`.

@@ -266,6 +266,61 @@ describe('reasons, preemption, edges', () => {
 // Eisenhower ordering (issue #16)
 // ---------------------------------------------------------------------------
 
+describe('near hard deadlines', () => {
+  it.each([3, 2] as const)('puts tomorrow’s longer reading first at value %i', (value) => {
+    const reading = makeNext({
+      id: 'reading',
+      title: 'SML 论文阅读',
+      deadline: iso(33.5 * HOUR_MS), // tomorrow 18:30
+      estMinutes: 60,
+      value,
+    });
+    const exam = makeNext({
+      id: 'exam',
+      title: '考试开卷材料',
+      deadline: iso(48 * HOUR_MS),
+      estMinutes: 20,
+      value: 3,
+    });
+    for (const actions of [[exam, reading], [reading, exam]]) {
+      const out = recommend(input(actions));
+      expect(out.eligible.map((s) => s.actionId)).toEqual(['reading', 'exam']);
+      expect(out.recommended?.score).toBeLessThan(out.eligible[1]!.score);
+      expect(out.recommended?.reasons[0]).toMatchObject({
+        code: 'deadline-urgency',
+        detail: 'earliest-deadline',
+      });
+    }
+  });
+
+  it('uses instants across time zones and highlights the deadline even above value 5', () => {
+    const first = makeNext({ id: 'first', value: 5, deadline: '2026-09-23T00:00:00+08:00' });
+    const later = makeNext({ id: 'later', value: 5, deadline: '2026-09-22T17:00:00Z', estMinutes: 5 });
+    const out = recommend(input([later, first]));
+    expect(out.recommended?.actionId).toBe('first');
+    expect(out.recommended?.reasons[0]?.detail).toBe('earliest-deadline');
+    expect(out.eligible[1]?.reasons[0]?.detail).toBeUndefined();
+  });
+
+  it('keeps the usual ranking outside 48h and for soft dates', () => {
+    const low = makeNext({ id: 'low', value: 1, deadline: iso(48 * HOUR_MS + 1) });
+    const high = makeNext({ id: 'high', value: 5, deadline: iso(60 * HOUR_MS) });
+    expect(recommend(input([low, high])).recommended?.actionId).toBe('high');
+    const soft = makeNext({ id: 'soft', value: 5, dueDate: iso(HOUR_MS) });
+    const hard = makeNext({ id: 'hard', value: 1, deadline: iso(48 * HOUR_MS) });
+    expect(recommend(input([soft, hard])).recommended?.actionId).toBe('hard');
+  });
+
+  it('groups overdue work ahead of upcoming deadlines without favoring the oldest', () => {
+    const old = makeNext({ id: 'old', value: 1, deadline: iso(-48 * HOUR_MS) });
+    const recent = makeNext({ id: 'recent', value: 3, deadline: iso(-HOUR_MS) });
+    const soon = makeNext({ id: 'soon', value: 5, deadline: iso(HOUR_MS) });
+    const out = recommend(input([soon, old, recent]));
+    expect(out.eligible.map((s) => s.actionId)).toEqual(['recent', 'old', 'soon']);
+    expect(out.recommended?.reasons[0]?.detail).toBeUndefined();
+  });
+});
+
 describe('Eisenhower quadrant ordering', () => {
   /**
    * A valuable, long-waiting action in a valuable project. On score alone it

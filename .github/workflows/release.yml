@@ -53,7 +53,7 @@ env:
 
 jobs:
   validate-version:
-    name: Validate version consistency and release channel
+    name: Validate release version and tag
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -151,16 +151,7 @@ jobs:
       - name: Build Windows installer
         shell: bash
         run: |
-          # WiX MSI requires purely numeric versions. For prereleases (e.g. -beta.X),
-          # only build the NSIS installer (.exe). For stable releases, build both NSIS and MSI.
-          VER="$(node -p "require('./apps/desktop/package.json').version")"
-          if [[ "$VER" == *-* ]]; then
-            echo "Pre-release version $VER detected: building NSIS only"
-            pnpm --filter @nextdo/desktop exec tauri build --bundles nsis
-          else
-            echo "Stable version $VER detected: building NSIS and MSI"
-            pnpm --filter @nextdo/desktop exec tauri build --bundles nsis,msi
-          fi
+          pnpm --filter @nextdo/desktop exec tauri build --bundles nsis,msi
       - name: Upload bundles
         uses: actions/upload-artifact@v4
         with:
@@ -373,16 +364,6 @@ jobs:
             git tag "$TAG"
             git push origin "$TAG"
           fi
-          # A tag carrying a semver prerelease suffix (v0.1.3-beta.1) means
-          # the release must stay a prerelease, so it never shows up in the
-          # "latest release" badge or the non-prerelease download list.
-          if [[ "$TAG" == *-* ]]; then
-            PRERELEASE="--prerelease"
-            LATEST_FLAG="--latest=false"
-          else
-            PRERELEASE=""
-            LATEST_FLAG="--latest"
-          fi
           # The release BODY is what the app renders as its 「更新说明 (ChangeLog)」
           # (releases.atom carries the body verbatim), so it has to read like a
           # changelog — never like the list of uploaded files.
@@ -402,16 +383,11 @@ jobs:
             # release published with a bad body is repaired by the re-run
             # instead of needing a hand edit on github.com.
             gh release upload "$TAG" $FILES --clobber
-            if [ -n "$PRERELEASE" ]; then
-              gh release edit "$TAG" $PRERELEASE $LATEST_FLAG --notes-file notes.md
-            else
-              gh release edit "$TAG" $LATEST_FLAG --notes-file notes.md
-            fi
+            gh release edit "$TAG" --latest --notes-file notes.md
           else
             gh release create "$TAG" \
               --target "${{ github.sha }}" \
-              $PRERELEASE \
-              $LATEST_FLAG \
+              --latest \
               --title "Nextdo $TAG" \
               --notes-file notes.md \
               $FILES
