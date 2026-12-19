@@ -1371,7 +1371,9 @@ export default function NowScreen() {
                               >
                                 {idx > 0 ? '· ' : ''}
                                 {primary ? '★ ' : ''}
-                                {REASON_LABELS[reason.code]}
+                                {reason.detail === 'earliest-deadline'
+                                  ? '临期事项中最早截止'
+                                  : REASON_LABELS[reason.code]}
                               </Text>
                             );
                           })}
