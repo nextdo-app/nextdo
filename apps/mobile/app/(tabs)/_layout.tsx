@@ -6,7 +6,7 @@
  * Settings is the 5th tab (prod-deploy R6 — cloud sync is optional,
  * configured there).
  */
-import { type ViewStyle, useWindowDimensions } from 'react-native';
+import { type ColorValue, type ViewStyle, View, useWindowDimensions } from 'react-native';
 import { Tabs } from 'expo-router';
 import { useAppInsets } from '@/lib/use-app-insets';
 import { tabBarColumnInset } from '@/lib/tab-bar-inset';
@@ -34,6 +34,41 @@ const TAB_ICON_SIZE = {
 
 /** Minimum label slot width for every tab, in both label layouts. */
 const TAB_LABEL_WIDTH = 44;
+
+/** Icon slot inside the 28pt tab icon box: gives the active tab a soft
+ *  terracotta halo without growing the bar beyond its 66pt height contract. */
+function TabIcon({
+  name,
+  size,
+  color,
+  focused,
+  isDark,
+}: {
+  name: keyof typeof Ionicons.glyphMap;
+  size: number;
+  color: ColorValue;
+  focused: boolean;
+  isDark: boolean;
+}) {
+  return (
+    <View
+      style={{
+        height: 26,
+        minWidth: 40,
+        borderRadius: 13,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: focused
+          ? isDark
+            ? colors.accentSoftDark
+            : colors.accentSoft
+          : 'transparent',
+      }}
+    >
+      <Ionicons name={name} size={size} color={color} />
+    </View>
+  );
+}
 
 export default function TabsLayout() {
   const { isDark } = useAppTheme();
@@ -93,10 +128,12 @@ export default function TabsLayout() {
         options={{
           title: '收件箱',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons
+            <TabIcon
               name={focused ? 'file-tray' : 'file-tray-outline'}
               size={TAB_ICON_SIZE.inbox}
               color={color}
+              focused={focused}
+              isDark={isDark}
             />
           ),
         }}
@@ -106,10 +143,12 @@ export default function TabsLayout() {
         options={{
           title: '现在',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons
+            <TabIcon
               name={focused ? 'compass' : 'compass-outline'}
               size={TAB_ICON_SIZE.now}
               color={color}
+              focused={focused}
+              isDark={isDark}
             />
           ),
         }}
@@ -119,10 +158,12 @@ export default function TabsLayout() {
         options={{
           title: '项目',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons
+            <TabIcon
               name={focused ? 'folder' : 'folder-outline'}
               size={TAB_ICON_SIZE.projects}
               color={color}
+              focused={focused}
+              isDark={isDark}
             />
           ),
         }}
@@ -132,10 +173,12 @@ export default function TabsLayout() {
         options={{
           title: '回顾',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons
+            <TabIcon
               name={focused ? 'checkmark-circle' : 'checkmark-circle-outline'}
               size={TAB_ICON_SIZE.review}
               color={color}
+              focused={focused}
+              isDark={isDark}
             />
           ),
         }}
@@ -145,10 +188,12 @@ export default function TabsLayout() {
         options={{
           title: '设置',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons
+            <TabIcon
               name={focused ? 'settings' : 'settings-outline'}
               size={TAB_ICON_SIZE.settings}
               color={color}
+              focused={focused}
+              isDark={isDark}
             />
           ),
         }}

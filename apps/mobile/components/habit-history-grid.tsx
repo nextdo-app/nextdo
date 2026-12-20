@@ -114,7 +114,7 @@ export function HabitHistoryGrid({ grid, priorCompletions, onComplete }: HabitHi
         ))}
       </View>
       <Text className="text-xs text-muted dark:text-muted-dark">
-        已完成：有打卡记录 · 未打卡：没有完成记录 · 未安排：当天不执行
+        已完成：有打卡记录 · 待打卡：今日可打卡 · 未打卡：错过记录 · 未到 / 未安排：暂不执行
       </Text>
       {priorCompletions.length > 0 ? (
         <View className="gap-1">

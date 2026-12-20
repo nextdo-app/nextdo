@@ -35,6 +35,7 @@ import { localDateTimeToIso } from '@/lib/clarify-flow';
 import { formatDateTimeValue } from '@/lib/datetime-field';
 import { errorMessage } from '@/lib/error-messages';
 import { useAppTheme } from '@/lib/theme';
+import { useIsDesktop } from '@/lib/use-is-desktop';
 import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 import { ScreenHeader } from '@/components/screen-header';
 
@@ -76,8 +77,13 @@ function NewProjectForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <Card className="gap-4 p-5">
-      <Text className="font-display text-base font-bold text-ink dark:text-ink-dark">新项目</Text>
+    <Card className="max-w-2xl gap-4 p-5">
+      <View className="gap-0.5">
+        <Text className="font-display text-base font-bold text-ink dark:text-ink-dark">新项目</Text>
+        <Text className="font-sans text-xs text-muted dark:text-muted-dark">
+          明确具体成果，让每个项目都有清晰的完成标准。
+        </Text>
+      </View>
       <FormField label="项目标题">
         <TextInput
           className={INPUT_CLASS}
@@ -151,9 +157,9 @@ function FilterChip({
     >
       <Text
         className={cn(
-          'font-sans text-[13px]',
+          'font-sans text-[13px] tabular-nums',
           active
-            ? 'font-semibold text-ink dark:text-ink-dark'
+            ? 'font-semibold text-accent dark:text-accent-dark'
             : 'font-medium text-muted dark:text-muted-dark',
         )}
       >
@@ -193,11 +199,12 @@ function ProjectCardRow({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`打开项目：${card.title}`}
+      className="flex-1"
       onPress={() => router.push(`/projects/${card.id}`)}
     >
       <Card
         variant="outlined"
-        className="gap-3.5 p-4 shadow-2xs transition-colors hover:border-accent/30 dark:hover:border-accent-dark/40 md:p-5"
+        className="h-full gap-3.5 p-4 shadow-2xs transition-colors hover:border-accent/30 dark:hover:border-accent-dark/40 md:p-5"
       >
         {/* Title + deadline chips: one row from md up; on phones the chips
             drop under the title (indented past the dot) so they never
@@ -292,6 +299,7 @@ export default function ProjectsScreen() {
   const [showForm, setShowForm] = useState(false);
   const [filter, setFilter] = useState<FilterKind>('active');
   const topPadding = useScreenTopPadding();
+  const isDesktop = useIsDesktop();
   const { isDark } = useAppTheme();
   const activeCards = cards.filter((card) => card.status === 'active');
   const noNextCards = activeCards.filter((card) => card.openCount === 0);
@@ -352,7 +360,7 @@ export default function ProjectsScreen() {
         </View>
         {showForm ? null : (
           <Button
-            label="＋ 新建项目（明确具体成果）"
+            label="＋ 新建项目"
             variant="tinted"
             className="w-full md:w-auto"
             onPress={() => setShowForm(true)}
@@ -386,11 +394,16 @@ export default function ProjectsScreen() {
           />
         ) : (
           <FlatList
+            key={isDesktop ? 'projects-grid-2' : 'projects-grid-1'}
             data={visible}
+            numColumns={isDesktop ? 2 : 1}
             keyExtractor={(item) => item.id}
+            className={isDesktop ? '-mx-1.5' : undefined}
             contentContainerClassName="gap-3 pb-8"
             renderItem={({ item }) => (
-              <ProjectCardRow card={item} now={now} />
+              <View className={cn('min-w-0', isDesktop ? 'w-1/2 px-1.5' : 'w-full')}>
+                <ProjectCardRow card={item} now={now} />
+              </View>
             )}
           />
         )}

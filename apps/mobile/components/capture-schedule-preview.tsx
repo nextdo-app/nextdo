@@ -64,7 +64,7 @@ export function CaptureSchedulePreview({
 
   return (
     <>
-      <View className="mb-3.5 flex-row flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl border border-border/60 bg-surface-container/40 px-3 py-2 dark:border-border-dark/60 dark:bg-surface-container-dark/40">
+      <View className="mb-3.5 self-start flex-row flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl border border-border/60 bg-subtle/70 px-3 py-2 dark:border-border-dark/60 dark:bg-subtle-dark/80">
         <Tag label={describeCaptureSchedule(schedule, now)} tone="accent" />
 
         <View className="flex-row rounded-full bg-surface p-0.5 dark:bg-surface-dark">

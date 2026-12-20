@@ -7,6 +7,8 @@
  *
  * Native runtimes have no `document`; the call is a no-op there.
  */
+import { colors } from '@nextdo/ui';
+
 const STYLE_ELEMENT_ID = 'nextdo-web-polish';
 
 export const WEB_POLISH_CSS = `
@@ -30,15 +32,24 @@ body {
   background-clip: content-box;
 }
 *::-webkit-scrollbar-thumb:hover { background-color: rgba(113, 107, 100, 0.42); }
+input::placeholder, textarea::placeholder {
+  color: ${colors.faint};
+  opacity: 1;
+}
+.dark input::placeholder, .dark textarea::placeholder {
+  color: ${colors.faintDark};
+  opacity: 1;
+}
 input:focus, textarea:focus { outline: none; }
-:focus:not(:focus-visible) { outline: none; }
+[aria-disabled="true"], button:disabled {
+  cursor: not-allowed;
+}
 [role="button"]:focus-visible, [role="link"]:focus-visible, [role="switch"]:focus-visible,
-button:focus-visible, a:focus-visible {
+[role="tab"]:focus-visible, button:focus-visible, a:focus-visible {
   outline: 2px solid rgba(200, 90, 23, 0.55);
   outline-offset: 2px;
 }
 `;
-
 interface StyleDocument {
   getElementById(id: string): unknown;
   createElement(tag: 'style'): { id: string; textContent: string | null };

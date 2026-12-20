@@ -537,8 +537,8 @@ describe('Projects tab', () => {
 
   it('the new-project form gates on title + outcome, then calls addProject', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/projects' });
-    await waitFor(() => expect(screen.getByText('＋ 新建项目（明确具体成果）')).toBeTruthy());
-    fireEvent.press(screen.getByText('＋ 新建项目（明确具体成果）'));
+    await waitFor(() => expect(screen.getByText('＋ 新建项目')).toBeTruthy());
+    fireEvent.press(screen.getByText('＋ 新建项目'));
 
     expect(screen.getByPlaceholderText('项目标题')).toBeTruthy();
     // Empty form: pressing 创建 does nothing.
@@ -560,8 +560,8 @@ describe('Projects tab', () => {
   it('a failed project create keeps the form open with the input and the error', async () => {
     mockedAddProject.mockRejectedValueOnce(new Error('disk full'));
     renderRouter('app', { initialUrl: '/(tabs)/projects' });
-    await waitFor(() => expect(screen.getByText('＋ 新建项目（明确具体成果）')).toBeTruthy());
-    fireEvent.press(screen.getByText('＋ 新建项目（明确具体成果）'));
+    await waitFor(() => expect(screen.getByText('＋ 新建项目')).toBeTruthy());
+    fireEvent.press(screen.getByText('＋ 新建项目'));
 
     fireEvent.changeText(screen.getByPlaceholderText('项目标题'), '写周报自动化');
     fireEvent.changeText(screen.getByPlaceholderText('完成是什么样（结果）'), '脚本自动汇总');
@@ -573,7 +573,7 @@ describe('Projects tab', () => {
     await waitFor(() => expect(screen.getByText(/disk full/)).toBeTruthy());
     expect(screen.getByDisplayValue('写周报自动化')).toBeTruthy();
     expect(screen.getByDisplayValue('脚本自动汇总')).toBeTruthy();
-    expect(screen.queryByText('＋ 新建项目（明确具体成果）')).toBeNull();
+    expect(screen.queryByText('＋ 新建项目')).toBeNull();
   });
 });
 
@@ -705,7 +705,7 @@ describe('Project detail', () => {
     expect(screen.getByPlaceholderText('下一步行动（具体的、单步的）')).toBeTruthy();
     fireEvent.changeText(screen.getByPlaceholderText('下一步行动（具体的、单步的）'), '整理实验数据');
     // Pick the 30-minute estimate chip (label is unique among chips).
-    fireEvent.press(screen.getByText('30'));
+    fireEvent.press(screen.getByText('30 分钟'));
     fireEvent.press(screen.getByText('添加'));
 
     await waitFor(() =>
@@ -726,7 +726,7 @@ describe('Project detail', () => {
     fireEvent.press(screen.getByText('＋ 添加行动'));
 
     fireEvent.changeText(screen.getByPlaceholderText('下一步行动（具体的、单步的）'), '整理实验数据');
-    fireEvent.press(screen.getByText('30'));
+    fireEvent.press(screen.getByText('30 分钟'));
     fireEvent.press(screen.getByText('添加'));
 
     await waitFor(() => expect(mockedAddNextAction).toHaveBeenCalledTimes(1));
@@ -741,7 +741,7 @@ describe('Project detail', () => {
     fireEvent.press(screen.getByText('＋ 添加行动'));
 
     fireEvent.changeText(screen.getByPlaceholderText('下一步行动（具体的、单步的）'), '整理实验数据');
-    fireEvent.press(screen.getByText('30'));
+    fireEvent.press(screen.getByText('30 分钟'));
     await pickDeadline(dayKey(5));
     fireEvent.press(screen.getByText('添加'));
 
@@ -954,7 +954,7 @@ describe('Project detail', () => {
     expect(screen.getByText('编辑行动')).toBeTruthy();
     // Pre-filled title — change it and pick the 30-minute estimate chip.
     fireEvent.changeText(screen.getByPlaceholderText('下一步行动（具体的、单步的）'), '运行 baseline B');
-    fireEvent.press(screen.getByText('30'));
+    fireEvent.press(screen.getByText('30 分钟'));
     fireEvent.press(screen.getByText('保存'));
 
     await waitFor(() => expect(screen.getByText('运行 baseline B')).toBeTruthy());

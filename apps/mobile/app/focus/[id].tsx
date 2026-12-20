@@ -146,18 +146,23 @@ export default function FocusScreen() {
 
   return (
     <Shell footer={<CaptureDock onPress={() => setShowQuickCapture(true)} hint={capturedHint} />}>
-      <View className="mb-6 flex-row items-center gap-2">
-        <Button
-          className="min-h-11"
-          label="← 返回"
-          variant="ghost"
-          onPress={() => goBack('/(tabs)/now')}
-        />
-        <Text className="text-lg font-semibold text-ink dark:text-ink-dark">专注岛</Text>
+      <View className="mb-4 flex-row items-center justify-between">
+        <View className="flex-row items-center gap-2">
+          <Button
+            size="sm"
+            className="-ml-3"
+            label="← 返回"
+            variant="ghost"
+            onPress={() => goBack('/(tabs)/now')}
+          />
+          <Text className="font-display text-lg font-bold tracking-tight text-ink dark:text-ink-dark">
+            专注岛
+          </Text>
+        </View>
       </View>
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingBottom: 24 }}
         keyboardShouldPersistTaps="handled"
       >
         <View className="w-full max-w-xl self-center gap-4">
@@ -177,6 +182,7 @@ export default function FocusScreen() {
               stateLabel={FOCUS_PHASE_LABELS[view.phase]}
               progress={display.progress}
               expanded={expanded}
+              prominentClock={view.phase !== 'idle'}
               onToggle={() => setExpanded((value) => !value)}
             >
               <View className="flex-row items-center justify-between">
@@ -218,7 +224,7 @@ export default function FocusScreen() {
                         <Button
                           className="min-h-11"
                           label="2 分钟"
-                          variant={activeMinutes === 2 ? 'primary' : 'secondary'}
+                          variant={activeMinutes === 2 ? 'tinted' : 'secondary'}
                           disabled={busy}
                           onPress={() => {
                             setChosenMinutes(2);
@@ -230,7 +236,7 @@ export default function FocusScreen() {
                         <Button
                           className="min-h-11"
                           label={`${lastMinutes} 分钟`}
-                          variant={activeMinutes === lastMinutes ? 'primary' : 'secondary'}
+                          variant={activeMinutes === lastMinutes ? 'tinted' : 'secondary'}
                           disabled={busy}
                           onPress={() => {
                             setChosenMinutes(lastMinutes);
@@ -243,7 +249,7 @@ export default function FocusScreen() {
                           key={minutes}
                           className="min-h-11"
                           label={`${minutes} 分钟`}
-                          variant={minutes === activeMinutes ? 'primary' : 'secondary'}
+                          variant={minutes === activeMinutes ? 'tinted' : 'secondary'}
                           disabled={busy}
                           onPress={() => {
                             setChosenMinutes(minutes);
@@ -254,7 +260,7 @@ export default function FocusScreen() {
                       <Button
                         className="min-h-11"
                         label="自由计时"
-                        variant={activeMinutes === null ? 'primary' : 'secondary'}
+                        variant={activeMinutes === null ? 'tinted' : 'secondary'}
                         disabled={busy}
                         onPress={() => {
                           setChosenMinutes(null);
@@ -282,6 +288,7 @@ export default function FocusScreen() {
                       <Button
                         className="min-h-11"
                         label="开始"
+                        variant="secondary"
                         disabled={busy}
                         onPress={() => {
                           const minutes = normalizeFocusMinutes(Number(customText.trim()));
@@ -424,7 +431,8 @@ export default function FocusScreen() {
                   <Button
                     className="min-h-11"
                     label="放弃"
-                    variant="ghost"
+                    variant="quiet"
+                    tone="danger"
                     disabled={busy}
                     onPress={() =>
                       void focus.run('abandon').then((ok) => {
@@ -502,9 +510,9 @@ function Shell({ children, footer }: { children: ReactNode; footer?: ReactNode }
   return (
     <View
       style={{ paddingTop: topPadding }}
-      className="flex-1 bg-canvas px-4 pb-4 dark:bg-canvas-dark"
+      className="flex-1 bg-canvas px-4 pb-4 dark:bg-canvas-dark lg:px-8"
     >
-      <View className="w-full flex-1">{children}</View>
+      <View className="mx-auto w-full max-w-3xl flex-1">{children}</View>
       {footer}
     </View>
   );
