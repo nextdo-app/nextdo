@@ -35,6 +35,8 @@ export interface FocusIslandProps {
   tone?: FocusIslandTone;
   /** Compact only: stops the pulse and shows the paused glyph. */
   paused?: boolean;
+  /** Full-page focus screen: promote the clock into a centered focal display when expanded. */
+  prominentClock?: boolean;
   children?: ReactNode;
   className?: string;
 }
@@ -51,6 +53,7 @@ export function FocusIsland({
   progress = null,
   tone = 'focus',
   paused = false,
+  prominentClock = false,
   children,
   className,
 }: FocusIslandProps) {
@@ -101,6 +104,7 @@ export function FocusIsland({
       {clock}
     </Text>
   );
+  const showProminentClock = prominentClock && expanded && !compact;
   const right = compact ? (
     <View className="shrink-0 flex-row items-center gap-1.5">
       {clockText}
@@ -108,7 +112,7 @@ export function FocusIsland({
     </View>
   ) : (
     <>
-      {clockText}
+      {showProminentClock ? null : clockText}
       <Text accessibilityElementsHidden className="text-sm text-muted dark:text-muted-dark">
         {expanded ? '⌃' : '⌄'}
       </Text>
@@ -199,7 +203,18 @@ export function FocusIsland({
       {!compact && progress !== null ? (
         <ProgressBar value={progress} className="h-1 rounded-none" />
       ) : null}
-      {expanded && children ? <View className="gap-4 px-5 pb-5 pt-4">{children}</View> : null}
+      {expanded && children ? (
+        <View className="gap-4 px-5 pb-5 pt-4">
+          {showProminentClock ? (
+            <View className="items-center rounded-2xl border border-border/50 bg-subtle/70 py-5 dark:border-border-dark/60 dark:bg-subtle-dark/80">
+              <Text className="font-mono text-[44px] font-bold leading-none tracking-tight tabular-nums text-ink dark:text-ink-dark">
+                {clock}
+              </Text>
+            </View>
+          ) : null}
+          {children}
+        </View>
+      ) : null}
     </View>
   );
 }

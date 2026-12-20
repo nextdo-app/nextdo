@@ -103,7 +103,7 @@ const RECLARIFY_CHAIN: readonly QuestionId[] = ['q2', 'q2b', 'q2c', 'q3', 'q3b',
  *  string: `cn()` does not merge, so INPUT_CLASS's padding/radius would win
  *  over any override by stylesheet order. */
 const EST_CUSTOM_CLASS =
-  'h-8 w-24 rounded-full border px-3 text-center font-sans text-sm placeholder:text-muted focus:border-accent dark:placeholder:text-muted-dark dark:focus:border-accent-dark';
+  'h-8 w-24 rounded-lg border border-dashed px-2.5 text-center font-sans text-xs placeholder:text-faint focus:border-solid focus:border-accent dark:placeholder:text-faint-dark dark:focus:border-accent-dark';
 
 /** The quick-pick minute estimates (design.md §4.3) + a custom box. */
 function EstPicker({ value, onSelect }: { value: number | null; onSelect: (minutes: number) => void }) {
@@ -575,16 +575,28 @@ export function WizardBody({
         </Card>
       ) : (
         <View className="gap-3.5">
-          {/* 2. item title card */}
-          <Card className="p-3.5">
-            <Text
-              className="font-display text-2xl font-bold tracking-tight text-ink dark:text-ink-dark"
-              numberOfLines={2}
-            >
-              {state.defaultTitle}
-            </Text>
-            <Text className="mt-1 font-sans text-xs text-muted dark:text-muted-dark">{metaLine}</Text>
-          </Card>
+          {/* 2. item title card — quiet source banner in quick mode so it doesn't compete with the prefilled input */}
+          {isQuickAction ? (
+            <Card variant="subtle" className="gap-0.5 px-3.5 py-2.5">
+              <Text
+                className="font-sans text-sm font-medium text-ink/85 dark:text-ink-dark/85"
+                numberOfLines={1}
+              >
+                {state.defaultTitle}
+              </Text>
+              <Text className="font-sans text-[11px] text-muted dark:text-muted-dark">{metaLine}</Text>
+            </Card>
+          ) : (
+            <Card className="p-3.5">
+              <Text
+                className="font-display text-2xl font-bold tracking-tight text-ink dark:text-ink-dark"
+                numberOfLines={2}
+              >
+                {state.defaultTitle}
+              </Text>
+              <Text className="mt-1 font-sans text-xs text-muted dark:text-muted-dark">{metaLine}</Text>
+            </Card>
+          )}
 
           {/* 3. progress line */}
           {!isQuickAction ? (
@@ -1087,6 +1099,7 @@ function FormCard({
 }: FormCardProps) {
   const { form, fields } = state;
   const quick = onGuided !== undefined;
+  const { isDark } = useAppTheme();
   const [detailsExpanded, setDetailsExpanded] = useState(false);
 
   const body = (() => {
@@ -1331,14 +1344,21 @@ function FormCard({
                     accessibilityLabel={detailsExpanded ? '收起更多设置' : '展开更多设置'}
                     accessibilityState={{ expanded: detailsExpanded }}
                     onPress={() => setDetailsExpanded((expanded) => !expanded)}
-                    className="min-h-[44px] justify-center gap-1"
+                    className="min-h-[44px] flex-row items-center justify-between gap-3 rounded-xl border border-border/70 bg-subtle/60 px-3.5 py-2.5 transition-colors hover:bg-subtle dark:border-border-dark/70 dark:bg-subtle-dark/70 dark:hover:bg-surface-container-dark/60"
                   >
-                    <Text className="font-sans text-sm font-semibold text-accent dark:text-accent-dark">
-                      {detailsExpanded ? '收起更多设置' : '更多设置'}
-                    </Text>
-                    <Text className="font-sans text-xs text-muted dark:text-muted-dark">
-                      价值 {fields.value} · {fields.deadline === '' ? '无截止时间' : `截止 ${formatDateTimeValue(fields.deadline)}`}
-                    </Text>
+                    <View className="min-w-0 flex-1 gap-0.5">
+                      <Text className="font-sans text-xs font-semibold text-ink dark:text-ink-dark">
+                        {detailsExpanded ? '收起更多设置' : '更多设置'}
+                      </Text>
+                      <Text className="font-sans text-xs text-muted dark:text-muted-dark">
+                        价值 {fields.value} · {fields.deadline === '' ? '无截止时间' : `截止 ${formatDateTimeValue(fields.deadline)}`}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name={detailsExpanded ? 'chevron-up' : 'chevron-down'}
+                      size={15}
+                      color={isDark ? colors.mutedDark : colors.muted}
+                    />
                   </Pressable>
                 ) : null}
                 {(!quick || detailsExpanded) && !state.twoMinute ? (
@@ -1392,9 +1412,9 @@ function FormCard({
   return (
     <View className="gap-4">
       {body}
-      <View className="flex-row gap-2.5">
+      <View className="flex-row gap-2.5 pt-1">
         {canGoBack ? (
-          <View className="flex-1">
+          <View className="flex-1 sm:flex-none">
             <Button
               label="上一步"
               variant="secondary"
@@ -1403,20 +1423,27 @@ function FormCard({
             />
           </View>
         ) : null}
-        <View className="flex-1">
+        <View className="flex-1 sm:flex-none">
           <Button
             label={quick ? '保存行动' : form === 'trash' ? '确认删除' : '保存'}
+            className="w-full sm:min-w-[148px]"
             onPress={onSubmit}
             disabled={disabled}
           />
         </View>
       </View>
       {onGuided !== undefined ? (
-        <View className="gap-1 border-t border-border pt-3 dark:border-border-dark">
-          <Text className="font-sans text-xs text-muted dark:text-muted-dark">
+        <View className="gap-2 border-t border-border/60 pt-3.5 dark:border-border-dark/60 sm:flex-row sm:items-center sm:justify-between">
+          <Text className="font-sans text-xs text-muted dark:text-muted-dark sm:flex-1">
             属于项目、等待他人、固定时间执行，或还没想清楚？
           </Text>
-          <Button label="帮我逐步澄清" variant="secondary" onPress={onGuided} disabled={disabled} />
+          <Button
+            label="帮我逐步澄清"
+            variant="secondary"
+            size="sm"
+            onPress={onGuided}
+            disabled={disabled}
+          />
         </View>
       ) : null}
     </View>

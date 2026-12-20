@@ -25,14 +25,14 @@ const BG_CLASSES: Record<TagTone, string> = {
   neutral: 'bg-surface-container dark:bg-surface-container-dark',
   accent: 'bg-secondary-fixed dark:bg-secondary-fixed-dark',
   warning: 'bg-tag-earth-3-bg dark:bg-warning-dark/20',
-  danger: 'bg-danger/15',
+  danger: 'bg-danger/15 dark:bg-danger-dark/20',
 };
 
 const TEXT_CLASSES: Record<TagTone, string> = {
   neutral: 'text-muted dark:text-muted-dark font-medium',
   accent: 'text-accent dark:text-accent-dark font-medium',
   warning: 'text-tag-earth-3-text dark:text-warning-dark font-medium',
-  danger: 'text-danger font-medium',
+  danger: 'text-danger dark:text-danger-dark font-medium',
 };
 
 export function Tag({ label, tone = 'neutral', dot = false, count, className }: TagProps) {

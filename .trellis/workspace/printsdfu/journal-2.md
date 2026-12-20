@@ -932,3 +932,70 @@ Topics: [.trellis/spec/project/quality-guidelines.md](../../spec/project/quality
 ### Next Steps
 
 - 按用户确认移除了项目页头部「N 进行中」标签（与筛选计数重复，测试改为断言其不出现）；随后按用户要求做完另两项：回顾页手机端入口卡改为三行通栏（md+ 仍三卡同行），桌面底栏 ≥1024px 时 tab 项收进内容列与页面左右对齐（lib/tab-bar-inset.ts）
+
+
+## Session 104: 二级页面 UI 优化：习惯打卡格、周回顾分段控件、分组列表、等待表单折叠
+<!-- trellis-session: v=3 fp=8857e310008f9f66 -->
+
+**Date**: 2026-12-04
+**Task**: 二级页面 UI 优化：习惯打卡格、周回顾分段控件、分组列表、等待表单折叠
+**Branch**: `main`
+
+### Summary
+
+排查此前未看过的二级页面并修复：习惯打卡格改为每行 7 天（21 天 = 3×7，不再落单）；周回顾项目状态与 Someday 去向改为分段控件，快捷/跟进/确认按钮改小号，分区标题与日回顾统一；Someday、已完成、回收站改为分组列表（lib/grouped-row.ts，回顾历史也改用它）；等待事项新增表单折叠到「＋ 新增等待事项」按钮后，成功收起、失败保留输入；6 个二级页面标题统一为 28px + header 角色；修掉中文 JSX 跨行产生的多余空格（诊断、资料库、回收站）。spec 补分组列表/分段控件适用范围与中文 JSX 不跨行规则。
+Topics: [.trellis/spec/app/component-guidelines.md](../../spec/app/component-guidelines.md)
+
+### Main Changes
+
+- apps/mobile: components/habit-history-grid.tsx, app/review/weekly.tsx, app/someday.tsx, app/completed.tsx, app/trash.tsx, app/waiting.tsx, app/(tabs)/review.tsx, app/habits.tsx, app/references.tsx, app/diagnostics.tsx, lib/grouped-row.ts (new)
+
+### Git Commits
+
+(No associated commits)
+
+### Testing
+
+- verify-web --no-serve 全绿（core 313 / server 134 / db 418 / mobile 1135，web 构建成功）；waiting 新增 2 个测试（折叠/成功收起、失败保留输入），变异校验两向都失败
+- headless Chrome 4180，1440 + 390：8 个二级页面标题 28px、无多余空格、无横向滚动；真实输入新增等待事项后表单收起并入库，注入写失败后表单保留输入并显示错误、DROP 后重试成功；周回顾分段选中态切换；Someday 删除确认、回收站恢复、已完成恢复均生效；深色模式正常
+
+### Next Steps
+
+- 改动未提交。本机（Linux arm64）与 Mac 共用工作区：node_modules 在 Mac 上重装后只有 darwin 原生包，不要在此 pnpm install；构建时用 scratchpad 的 NODE_OPTIONS require hook 解析 lightningcss linux-arm64 二进制
+- 未改：等待事项行仍为卡片（多操作 + 行内编辑表单）；诊断页记录到 powersync 'subscription ... leaked' 警告，未排查是否与页面整页跳转有关
+
+
+## Session 105: 统一 Nextdo 发布版本
+<!-- trellis-session: v=3 fp=cafe99a0dc441723 -->
+
+**Date**: 2026-12-19
+**Task**: 统一 Nextdo 发布版本
+**Branch**: `main`
+
+### Summary
+
+确认单一发布序列和下一次升级到 0.2 的条件，详见 README 下载与安装。
+Topics: [README.md](../../../README.md)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `71c548a` | Merge pull request #123 from nextdo-app/release/0.1.10 |
+
+
+## Session 106: 本地发布文件保留范围
+<!-- trellis-session: v=3 fp=2827c348e56e2a41 -->
+
+**Date**: 2026-12-19
+**Task**: 本地发布文件保留范围
+**Branch**: `main`
+
+### Summary
+
+确认发布后的本地文件保留范围，详见交付规范。
+Topics: [.trellis/spec/project/quality-guidelines.md](../../spec/project/quality-guidelines.md)
+
+### Git Commits
+
+(No associated commits)

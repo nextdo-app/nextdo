@@ -19,7 +19,7 @@ import { useCallback, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Button, Card, EmptyState, MarkdownNote, Tag, ValueChips, colors, type TagTone } from '@nextdo/ui';
+import { Button, Card, EmptyState, MarkdownNote, Tag, ValueChips, cn, colors, type TagTone } from '@nextdo/ui';
 import { DateTimePicker } from '@/components/datetime-picker';
 import { FormField } from '@/components/form-field';
 import { PickerField } from '@/components/picker-field';
@@ -79,7 +79,7 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
           : 'h-8 min-w-[36px] px-2.5 items-center justify-center rounded-full border border-border dark:border-border-dark'
       }
     >
-      <Text className={active ? 'text-xs font-semibold text-on-accent' : 'text-xs font-medium text-ink dark:text-ink-dark'}>{label}</Text>
+      <Text className={active ? 'text-xs font-semibold text-on-accent dark:text-on-accent-dark' : 'text-xs font-medium text-ink dark:text-ink-dark'}>{label}</Text>
     </Pressable>
   );
 }
@@ -152,7 +152,7 @@ function AddActionForm({ projectId, now, onDone, onAdded }: { projectId: string;
       </View>
       <View className="flex-row flex-wrap items-center gap-2">
         {EST_CHIPS.map((chip) => (
-          <Chip key={chip} label={String(chip)} active={estMinutes === chip} onPress={() => setEstMinutes(chip)} />
+          <Chip key={chip} label={`${chip} 分钟`} active={estMinutes === chip} onPress={() => setEstMinutes(chip)} />
         ))}
         <TextInput
           className={`${INPUT_CLASS} h-8 min-w-[84px] px-2 py-0`}
@@ -370,7 +370,7 @@ function EditActionForm({ action, now, onDone, onSaved }: { action: NextAction; 
       </View>
       <View className="flex-row flex-wrap items-center gap-2">
         {EST_CHIPS.map((chip) => (
-          <Chip key={chip} label={String(chip)} active={estMinutes === chip} onPress={() => setEstMinutes(chip)} />
+          <Chip key={chip} label={`${chip} 分钟`} active={estMinutes === chip} onPress={() => setEstMinutes(chip)} />
         ))}
         <TextInput
           className={`${INPUT_CLASS} h-8 min-w-[84px] px-2 py-0`}
@@ -538,7 +538,7 @@ function AddProjectHabitForm({
       </View>
       <View className="flex-row flex-wrap items-center gap-2">
         {EST_CHIPS.map((chip) => (
-          <Chip key={chip} label={String(chip)} active={estMinutes === chip} onPress={() => setEstMinutes(chip)} />
+          <Chip key={chip} label={`${chip} 分钟`} active={estMinutes === chip} onPress={() => setEstMinutes(chip)} />
         ))}
         <TextInput
           className={`${INPUT_CLASS} h-8 min-w-[84px] px-2 py-0`}
@@ -607,9 +607,11 @@ function ProjectHabitRow({
           tone="accent"
         />
       </View>
-      <Text className="text-sm text-muted dark:text-muted-dark">
-        每日行动：{habit.actionTitle}
-      </Text>
+      {habit.actionTitle.trim() !== '' && habit.actionTitle.trim() !== habit.title.trim() ? (
+        <Text className="text-sm text-muted dark:text-muted-dark">
+          每日行动：{habit.actionTitle}
+        </Text>
+      ) : null}
       <View className="flex-row flex-wrap items-center gap-2">
         <Tag label={`${habit.estMinutes} 分钟`} />
         <Tag label={`价值 ${habit.value}`} />
@@ -636,6 +638,7 @@ function ProjectHabitRow({
                 size="sm"
                 label="确认删除习惯？"
                 variant="secondary"
+                tone="danger"
                 onPress={() => {
                   setArmedTrash(false);
                   onTrash(habit.id);
@@ -646,6 +649,7 @@ function ProjectHabitRow({
                 size="sm"
                 label="删除习惯"
                 variant="quiet"
+                tone="danger"
                 onPress={() => setArmedTrash(true)}
               />
             )
@@ -655,7 +659,7 @@ function ProjectHabitRow({
           <Button
             size="sm"
             label="今日打卡"
-            variant="secondary"
+            variant="tinted"
             onPress={() => onComplete(todayDay.id, habit)}
           />
         ) : null}
@@ -762,7 +766,7 @@ export default function ProjectDetailScreen() {
             <View className="flex-row flex-wrap items-center gap-2">
               <Tag
                 label={project.hasOpenAction ? '有进行中的行动' : '缺少行动'}
-                tone={project.hasOpenAction ? 'accent' : 'danger'}
+                tone={project.hasOpenAction ? 'neutral' : 'danger'}
               />
               <Tag label={`价值 ${project.value}`} />
               {/* The project's OWN deadline, spoken in the same words an
@@ -806,6 +810,7 @@ export default function ProjectDetailScreen() {
                   <Button
                     label="确认删除项目？"
                     variant="secondary"
+                    tone="danger"
                     size="sm"
                     onPress={() => {
                       setArmedProjectTrash(false);
@@ -818,6 +823,7 @@ export default function ProjectDetailScreen() {
                   <Button
                     label="删除项目"
                     variant="quiet"
+                    tone="danger"
                     size="sm"
                     onPress={() => setArmedProjectTrash(true)}
                   />
@@ -864,8 +870,15 @@ export default function ProjectDetailScreen() {
                 className="flex-initial rounded-2xl border border-dashed border-border py-8 dark:border-border-dark"
               />
             ) : (
-              actions.map((action) => (
-                <Card key={action.id} variant="outlined" className="gap-2.5 shadow-2xs">
+              <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface shadow-2xs dark:border-border-dark/70 dark:bg-surface-dark">
+              {actions.map((action, index) => (
+                <View
+                  key={action.id}
+                  className={cn(
+                    'gap-2.5 px-4 py-3.5',
+                    index > 0 && 'border-t border-border/60 dark:border-border-dark/60',
+                  )}
+                >
                   {editingActionId === action.id ? (
                     <EditActionForm
                       action={action}
@@ -932,6 +945,7 @@ export default function ProjectDetailScreen() {
                             <Button
                               label="确认删除？"
                               variant="secondary"
+                              tone="danger"
                               size="sm"
                               onPress={() => {
                                 setArmedActionTrashId(null);
@@ -942,6 +956,7 @@ export default function ProjectDetailScreen() {
                             <Button
                               label="删除"
                               variant="quiet"
+                              tone="danger"
                               size="sm"
                               onPress={() => setArmedActionTrashId(action.id)}
                             />
@@ -950,8 +965,9 @@ export default function ProjectDetailScreen() {
                       </View>
                     </>
                   )}
-                </Card>
-              ))
+                </View>
+              ))}
+              </View>
             )}
           </View>
 

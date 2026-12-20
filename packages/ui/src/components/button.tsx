@@ -18,6 +18,8 @@ export interface ButtonProps {
    * - `quiet`: muted text, no chrome — low-stakes row actions (废弃).
    */
   variant?: 'primary' | 'secondary' | 'ghost' | 'tinted' | 'quiet';
+  /** Destructive tone for secondary confirmations and low-stakes delete/abandon actions. */
+  tone?: 'default' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   disabled?: boolean;
   /** Optional leading glyph (an icon element; `packages/ui` stays icon-free). */
@@ -46,6 +48,18 @@ const VARIANT_TEXT_CLASSES: Record<NonNullable<ButtonProps['variant']>, string> 
   quiet: 'text-muted dark:text-muted-dark font-medium',
 };
 
+const DANGER_VARIANT_CLASSES: Partial<Record<NonNullable<ButtonProps['variant']>, string>> = {
+  secondary:
+    'border border-danger/35 bg-danger/10 hover:bg-danger/15 active:bg-danger/20 dark:border-danger-dark/40 dark:bg-danger-dark/15 dark:hover:bg-danger-dark/25',
+  quiet:
+    'bg-transparent hover:bg-danger/10 active:bg-danger/15 dark:hover:bg-danger-dark/15 dark:active:bg-danger-dark/20',
+};
+
+const DANGER_TEXT_CLASSES: Partial<Record<NonNullable<ButtonProps['variant']>, string>> = {
+  secondary: 'text-danger dark:text-danger-dark font-semibold',
+  quiet: 'text-muted hover:text-danger dark:text-muted-dark dark:hover:text-danger-dark font-medium',
+};
+
 const SIZE_CLASSES: Record<NonNullable<ButtonProps['size']>, string> = {
   // One 12px radius for every size (Paper Serenity rounded card stock).
   // Mobile keeps touch-friendly heights (≥44pt for md); desktop tightens to
@@ -72,11 +86,19 @@ export function Button({
   accessibilityLabel,
   onPress,
   variant = 'primary',
+  tone = 'default',
   size = 'md',
   disabled = false,
   leading,
   className,
 }: ButtonProps) {
+  const isDisabledPrimary = disabled && variant === 'primary';
+  const variantClass = isDisabledPrimary
+    ? 'bg-surface-container shadow-none dark:bg-surface-container-dark'
+    : (tone === 'danger' ? DANGER_VARIANT_CLASSES[variant] : undefined) ?? VARIANT_CLASSES[variant];
+  const textClass = isDisabledPrimary
+    ? 'text-faint dark:text-faint-dark font-medium'
+    : (tone === 'danger' ? DANGER_TEXT_CLASSES[variant] : undefined) ?? VARIANT_TEXT_CLASSES[variant];
   return (
     <Pressable
       accessibilityRole="button"
@@ -88,13 +110,13 @@ export function Button({
       className={cn(
         'flex-row items-center justify-center gap-1.5 transition-colors',
         SIZE_CLASSES[size],
-        VARIANT_CLASSES[variant],
-        disabled && 'opacity-40',
+        variantClass,
+        disabled && !isDisabledPrimary && 'opacity-45',
         className,
       )}
     >
       {leading ?? null}
-      <Text className={cn('font-sans', SIZE_TEXT_CLASSES[size], VARIANT_TEXT_CLASSES[variant])}>
+      <Text className={cn('font-sans', SIZE_TEXT_CLASSES[size], textClass)}>
         {label}
       </Text>
     </Pressable>

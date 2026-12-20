@@ -33,6 +33,7 @@
   NativeWind does not recognize classes assembled from partial fragments at runtime.
 - Dark mode: class-based (`dark:` variant). Tokens are defined for both modes.
 - Text styling: text color and typography classes (`text-*`, `font-*`) must be placed directly on `<Text>` elements, never on `<View>` containers (React Native native runtimes do not cascade text styles from View to Text).
+- Chinese JSX text must not be broken across source lines. JSX turns the line break into a space, so the page shows 「需要重新设置。 已澄清…」. Keep the sentence on one line, or join the parts in a `{'…' + '…'}` expression. A break between a Chinese word and a Latin word (「添加 Google」) is fine, because that space is wanted.
 
 ## Lists
 
@@ -166,19 +167,19 @@
 - 所有视口（手机、平板、Web / Tauri）统一使用底部标签栏，桌面端不得改用左侧导航栏。`app/(tabs)/_layout.tsx` 始终保留 `<Tabs>` 导航器；不得在运行时把 `Tabs` 换成 `<Slot />`（会破坏导航状态，窗口缩放时黑屏）。
 - 主内容列在内容区居中，五个主 Tab 页面统一使用 `max-w-6xl`（收件箱 / 现在 / 项目 / 回顾 / 设置，桌面端 1152px），切换 Tab 时内容左右边界不跳动；二级页面统一 `max-w-3xl`。不横向拉满。桌面端页面水平内边距 32，手机 16。
 - 底部标签栏的背景通栏；窗口 ≥ 1024px 时五个 tab 项只排在页面内容列里（`lib/tab-bar-inset.ts` 用 `CONTENT_MAX_WIDTH` 1152 与 `CONTENT_SIDE_PADDING_LG` 32 换算成左右内边距），与页面内容左右对齐，不铺满整个窗口；更窄时底栏保持 8pt 边距。改主 Tab 内容宽度或页边距时两处一起改。
-- Now 页在 ≥ 1280px 时使用两栏：主行动列 + 224px 可折叠右栏（执行池概览、已完成 / 资料库入口、习惯摘要）。右上角按钮收起右栏后，右栏内容回到主列。1024–1279px 内容为单列。
+- Now 页在 ≥ 1280px 时使用两栏：主行动列 + 256px 可折叠右栏（执行池概览、已完成 / 资料库入口、习惯摘要与快速打卡）。右上角「收起概览」按钮收起右栏后，右栏内容回到主列。1024–1279px 内容为单列。
 - 断点常量在 `apps/mobile/lib/use-is-desktop.ts`（`DESKTOP_MIN_WIDTH` / `WIDE_DESKTOP_MIN_WIDTH`）。
 
 ## 视觉体系（Paper Serenity 落地）
 
 - **色彩 token**（`packages/ui/src/tokens/colors.json` → `tailwind.config.js`）：除 canvas / surface / ink / muted / accent 外，另有 `subtle`（燕麦色次级底：分段控件槽、次级卡片底、卡片底部操作条）、`faint`（占位符与「随时」等最弱文字）、`accent-hover`（主按钮 hover）、`accent-soft`（淡陶土底：选中态、tinted 按钮 hover、打卡胶囊）。每个都有 `-dark` 对应值。
 - **阴影**：`tailwind.config.js` 覆盖了整套 `boxShadow`（`2xs`…`2xl`），全部是暖棕低透明度的柔和投影。NativeWind 预设的 `shadow-sm` 是 `0 1px 1px rgba(0,0,0,.35)`，会在卡片下方画出一道硬黑线——不得删除这组覆盖。
-- **Button**（`packages/ui`）：`primary` / `secondary` / `ghost` / `tinted` / `quiet` 五种。`quiet` = 透明底 + muted 文字，用于编辑 / 搁置 / 删除这类次要或破坏性操作；带色的 `ghost` 留给导航性链接（「← 项目」「＋ 添加行动」）。`leading` 插槽放前置图标。尺寸在 `md:` 断点自动收紧（桌面端 sm=32 / md=36 / lg=44 高）。
+- **Button**（`packages/ui`）：`primary` / `secondary` / `ghost` / `tinted` / `quiet` 五种，另支持 `tone="danger"`（用于 `quiet` 删除/放弃与 `secondary` 确认删除态）。`primary` 禁用态使用中性 `surface-container` + `faint` 文字，避免深色下低透明橙色发闷。`quiet` = 透明底 + muted 文字，用于编辑 / 搁置 / 删除这类次要或破坏性操作；带色的 `ghost` 留给导航性链接（「← 项目」「＋ 添加行动」）。`leading` 插槽放前置图标。尺寸在 `md:` 断点自动收紧（桌面端 sm=32 / md=36 / lg=44 高）。
 - **Card**：`elevated`（默认，`shadow-sm`）/ `outlined`（无阴影，列表条目可加 `shadow-2xs`）/ `subtle`（燕麦底）。调用方传入 `p-*` 简写时会替换默认的 `p-4`，而不是与之竞争。
 - **类名冲突以样式表顺序为准，不以字符串顺序为准**：`p-4 p-0` 留下 `p-4`；`border-border/70` 会压过后传入的 `border-accent/25`。需要自定义边框色的强调卡片（Now 页 Hero、重新澄清提示条）直接用 `<View>` 写全部类名，不套 `Card`。
 - **页面头部**：主 Tab 使用 `ScreenHeader`（`components/screen-header.tsx`：`font-display` 28px 标题 + 一行副标题 + 右侧操作槽）；二级页面是「小号 ghost 返回链接（`size="sm"` + `-ml-3` 对齐正文）+ 同规格标题」。顶部留白统一用 `useScreenTopPadding()`（桌面 ≥ 36，手机 安全区 + 8），不在各页手写 `Math.max(insets.top, 16)`。
-- **分组列表**：同类条目（Now 备选行动、收件箱、回顾历史）放进一个 `rounded-2xl border` 面板，行之间用细分隔线，不再一行一张卡片。Now 行动行左侧是 20px 圆形完成按钮（`hitSlop` 补足 44pt，hover 显示对勾）。Now 行动行盖在右滑露出的「✓ 完成」按钮上，行的底色和 hover 底色都必须不透明（`hover:bg-canvas`），半透明的 hover 会把下面的完成按钮透出来。
-- **分段控件**：互斥的少量选项（可用时间、项目筛选）用 `bg-subtle p-1 rounded-xl` 槽 + 选中段 `bg-surface shadow-xs` + 陶土色文字，不用一排独立的胶囊按钮。
+- **分组列表**：同类条目（Now 备选行动、收件箱、回顾历史、项目详情进行中行动、Someday、已完成行动、回收站）放进一个 `rounded-2xl border` 面板，行之间用细分隔线，不再一行一张卡片。行样式用 `lib/grouped-row.ts` 的 `groupedRowClass(index, count)`，外层 `FlatList` 不加 `gap`。Now 行动行左侧是 20px 圆形完成按钮（`hitSlop` 补足 44pt，hover 显示对勾）。Now 行动行盖在右滑露出的「✓ 完成」按钮上，行的底色和 hover 底色都必须不透明（`hover:bg-canvas`），半透明的 hover 会把下面的完成按钮透出来。
+- **分段控件**：互斥的少量选项（可用时间、项目筛选、周回顾的项目状态与 Someday 去向、设置页的外观主题 / 音色 / 多选提醒方式 / 云同步模式）用 `bg-subtle p-1 rounded-xl` 槽 + 选中段 `bg-surface shadow-xs` + 陶土色文字，不用一排独立的胶囊按钮。
 - **嵌套可点击**：一个 `Pressable` 里不得再放 `Pressable`（Web 上会渲染成 `<button>` 套 `<button>`，React 报 hydration 错误）。卡片内的「去处理」类提示做成纯视觉元素，点击冒泡给卡片。
 - **Web 全局样式**：选区颜色、细滚动条、键盘焦点环由 `lib/web-polish-styles.ts` 在根布局运行时注入。Web 构建是 `output: "single"`，`app/+html.tsx` 不参与产物（静态 `index.html` 由 `scripts/post-export-web.mjs` 修补），不要把这类样式写进 `+html.tsx`。
 - **底部标签栏高度**：React Navigation 的 tab 项四周有 5pt 内边距，图标框高 28pt，标签行高 14pt。底栏高度不得低于 `66 + insets.bottom`（`paddingTop: 4`），否则标签被压扁并裁掉下半截。
@@ -192,7 +193,13 @@
   and renders the main tree unconditionally; with no owner token **or** no
   stored server config, PowerSync stays disconnected and the local DB is
   still the source of truth. The Settings tab (5th tab, 「设置」) is the
-  single entry point.
+  single entry point inside the 「数据与同步」 category panel. For fresh
+  local-only installs (`storedConfig === null && error === null`), the
+  disconnected setup form starts collapsed behind a compact 「配置云同步」 button
+  (collapsible back via 「收起」) so non-sync users are not greeted with a long
+  form; whenever a `storedConfig` already exists (disconnect/reconnect or
+  startup 401 token-clear) or an inline error / `?syncError=…` arrives, the
+  form auto-expands immediately.
 - The disconnected form asks for **TWO** things, not four
   (10-02-simplify-sync-setup):
   1. 「服务器地址」 — ONE base address. `deriveSyncConfig` (packages/db)
@@ -246,9 +253,11 @@
   Server three-state: 「token 不正确」(401) /
   「连不上服务器，请稍后重试」(network / 5xx / malformed 200 — the token is
   NOT invalidated) / 「token 验证通过，但保存失败，请重试」(storage write).
-  The Settings block ALSO accepts `?syncError=…` in its query — that is how
-  the deep-link route (`app/sync.tsx`) hands a failed connect back with the
-  reason visible instead of failing silently.
+  The Settings screen ALSO accepts `?syncError=…` (and optional
+  `?section=general|notifications|sync|about`) in its query — `?syncError=…`
+  auto-switches to the 「数据与同步」 panel and expands the setup form so the
+  deep-link route (`app/sync.tsx`) hands a failed connect back with the reason
+  visible instead of failing silently.
 - The deep-link route's once-only guard is a ref holding **the link key**
   (`s` + `t`), NOT a boolean latch. A boolean would freeze the route after
   the first link, so a second tap (a corrected QR, a new server) would hit a
@@ -446,9 +455,9 @@
 
 ## Settings & Multi-Section Screens
 
-- **Semantic Section Grouping**: Group related settings into semantic categories (e.g. 「通用与偏好」、「提醒与通知」、「数据与同步」、「关于与更新」) using uppercase `SectionHeader` with matching `Ionicons` icons (`text-xs font-bold uppercase tracking-wider text-muted`). Avoid flat uninterrupted card stacks.
-- **Desktop Width Constraint**: Single-column form screens (e.g. the clarify wizard) constrain content width to `max-w-2xl` (~672px) centered horizontally on wide viewports, preventing distorted full-width text inputs. The Settings tab is a main tab and follows the shared `max-w-6xl` main-tab width (see 桌面端视口与导航规范).
-- **Component Cell Integration**: Prefer integrating single-purpose entry rows (such as 习惯管理 or 云同步) as list cells inside parent section cards (with icon badge and right `chevron-forward` / button) over creating isolated standalone single-row cards.
+- **4-Panel Category Switching**: Group settings into four focused category panels (「通用」、「通知与声音」、「数据与同步」、「关于」) and render **only the active panel** at a time (resetting panel scroll to top on switch) instead of stacking every section into one long scrolling page. On desktop (`lg+`), render a pinned left category rail (`w-48`) alongside a `max-w-2xl` content panel inside the shared `max-w-6xl` tab container; on mobile (`< lg`), render a compact 4-segment switcher directly under `ScreenHeader`. Hide platform-unsupported blocks completely (e.g. omit the system calendar controls when `!calendarPermission.supported` on Web) rather than rendering dead placeholder notices. Avoid nested card-in-card wrappers (e.g. `回收站` and `诊断与反馈` sit as flat interactive rows inside their parent cards).
+- **Desktop Width Constraint**: Single-column form screens (e.g. the clarify wizard) constrain content width to `max-w-2xl` (~672px) centered horizontally on wide viewports, preventing distorted full-width text inputs. The Settings tab is a main tab and follows the shared `max-w-6xl` main-tab width (see 桌面端视口与导航规范), while keeping its active right-hand settings panel at `max-w-2xl` for comfortable scanning and form alignment.
+- **Component Cell Integration**: Prefer integrating single-purpose entry rows (such as 习惯管理 or 回收站) as list cells inside parent section cards (with icon badge and right `chevron-forward` / button) over creating isolated standalone single-row cards.
 
 ## Forbidden
 

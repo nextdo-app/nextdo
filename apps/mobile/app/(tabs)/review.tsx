@@ -4,13 +4,14 @@
  * append-only history (newest first — the tab's list query orders by
  * `at` ascending, so the trail is reversed client-side).
  */
-import { Button, EmptyState, Tag, cn, colors } from '@nextdo/ui';
+import { Button, EmptyState, Tag, colors } from '@nextdo/ui';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import type { ReviewRecord } from '@nextdo/core';
 import { useReviewRecords } from '@/hooks/use-review-records';
 import { formatLocalDate } from '@/lib/format';
+import { groupedRowClass } from '@/lib/grouped-row';
 import { useAppTheme } from '@/lib/theme';
 import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 import { ScreenHeader } from '@/components/screen-header';
@@ -146,10 +147,10 @@ export default function ReviewScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`查看${REVIEW_KIND_LABELS[item.kind]}回顾：${formatLocalDate(item.at)}`}
                 onPress={() => router.push(`/review/${item.id}`)}
-                className={cn(
-                  'flex-row items-center gap-3 border-x border-border/70 bg-surface px-4 py-3.5 transition-colors hover:bg-subtle/50 dark:border-border-dark/70 dark:bg-surface-dark dark:hover:bg-surface-container-dark/40',
-                  index === 0 ? 'rounded-t-2xl border-t' : 'border-t border-t-border/50 dark:border-t-border-dark/50',
-                  index === records.length - 1 && 'rounded-b-2xl border-b',
+                className={groupedRowClass(
+                  index,
+                  records.length,
+                  'flex-row items-center gap-3 transition-colors hover:bg-subtle/50 dark:hover:bg-surface-container-dark/40',
                 )}
               >
                 <Tag label={REVIEW_KIND_LABELS[item.kind]} tone={item.kind === 'daily' ? 'accent' : 'neutral'} />

@@ -66,6 +66,7 @@ CDP 的 `Input.dispatchMouseEvent` 点中输入框、`Input.insertText` 输入�
 推分支并开 PR，由 `.github/workflows/ci.yml` 跑门禁、`.github/workflows/release.yml`
 在 `v*` tag 或 `workflow_dispatch` 时构建并发布 Release。本地构建产物
 （`apps/desktop/src-tauri/target`、`apps/mobile/dist`）不要留在工作区。
+发布结束后，本机只保留源码和 macOS 应用，清理本次下载的安装包及临时备份。
 
 ## Testing Requirements
 

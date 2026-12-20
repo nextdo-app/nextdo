@@ -22,7 +22,6 @@ import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button, Card, MarkdownNote, ProgressBar, Tag, colors, cn } from '@nextdo/ui';
 import {
-  formatDeadline,
   toIso,
   type CandidateAction,
   type CandidateKind,
@@ -166,7 +165,9 @@ function TopHeader({
   onQuickCapture: () => void;
 }) {
   const { isDark } = useAppTheme();
+  const isDesktop = useIsDesktop();
   const muted = isDark ? colors.mutedDark : colors.muted;
+  const accent = isDark ? colors.accentDark : colors.accent;
   return (
     <ScreenHeader
       title="现在"
@@ -180,13 +181,16 @@ function TopHeader({
               accessibilityState={{ expanded: !railCollapsed }}
               hitSlop={CHIP_HIT_SLOP}
               onPress={onToggleRail}
-              className={HEADER_ICON_BUTTON}
+              className="h-9 flex-row items-center gap-1.5 rounded-full border border-border bg-surface px-3 shadow-2xs transition-colors hover:bg-subtle active:bg-subtle dark:border-border-dark dark:bg-surface-dark dark:hover:bg-surface-container-dark"
             >
               <Ionicons
                 name={railCollapsed ? 'chevron-back' : 'chevron-forward'}
-                size={16}
+                size={14}
                 color={muted}
               />
+              <Text className="font-sans text-xs font-medium text-muted dark:text-muted-dark">
+                {railCollapsed ? '概览' : '收起概览'}
+              </Text>
             </Pressable>
           ) : null}
           <Pressable
@@ -194,19 +198,23 @@ function TopHeader({
             accessibilityLabel="快速记录"
             hitSlop={CHIP_HIT_SLOP}
             onPress={onQuickCapture}
-            className={HEADER_ICON_BUTTON}
+            className={cn(
+              'h-9 flex-row items-center justify-center rounded-full border border-accent/30 bg-accent-soft shadow-2xs transition-colors hover:bg-accent/15 active:bg-accent/20 dark:border-accent-dark/35 dark:bg-accent-soft-dark dark:hover:bg-accent-dark/25',
+              isDesktop ? 'gap-1 px-3.5' : 'w-9',
+            )}
           >
-            <Ionicons name="add" size={18} color={muted} />
+            <Ionicons name="add" size={17} color={accent} />
+            {isDesktop ? (
+              <Text className="font-sans text-xs font-semibold text-accent dark:text-accent-dark">
+                速记
+              </Text>
+            ) : null}
           </Pressable>
         </>
       }
     />
   );
 }
-
-/** 36px round paper button used in the screen header's right slot. */
-const HEADER_ICON_BUTTON =
-  'h-9 w-9 items-center justify-center rounded-full border border-border bg-surface shadow-2xs transition-colors hover:bg-subtle active:bg-subtle dark:border-border-dark dark:bg-surface-dark dark:hover:bg-surface-container-dark';
 
 
 
@@ -570,6 +578,26 @@ const ActionRow = memo(function ActionRow({
               />
             ) : null}
             <View className="mt-0.5 flex-row flex-wrap items-center gap-x-2.5 gap-y-1">
+              {action.kind === 'habit' ? (
+                <View className="flex-row items-center gap-1">
+                  <Ionicons
+                    name="leaf-outline"
+                    size={12}
+                    color={isDark ? colors.accentDark : colors.accent}
+                  />
+                  <Text className="font-sans text-xs font-medium text-accent dark:text-accent-dark">
+                    习惯
+                  </Text>
+                </View>
+              ) : null}
+              {action.estMinutes > 0 ? (
+                <View className="flex-row items-center gap-1">
+                  <Ionicons name="time-outline" size={12} color={muted} />
+                  <Text className="font-sans text-xs tabular-nums text-muted dark:text-muted-dark">
+                    约 {action.estMinutes} 分钟
+                  </Text>
+                </View>
+              ) : null}
               {projectName !== undefined ? (
                 <View className="flex-row items-center gap-1">
                   <Ionicons name="folder-outline" size={12} color={muted} />
@@ -674,16 +702,20 @@ function cycleSummary(habits: HabitWithProgress[]): string {
  */
 function TodayHabitSection({
   habits,
+  uncheckedHabits = [],
   todayDone,
   todayRowsCount,
+  onCompleteHabit,
   onCatchUpHabit,
   compact = false,
 }: {
   habits: HabitWithProgress[];
+  uncheckedHabits?: HabitWithProgress[];
   todayDone: number;
   todayRowsCount: number;
+  onCompleteHabit?: (habitDayId: string, habit?: HabitWithProgress['habit']) => void;
   onCatchUpHabit: (habitDayId: string) => void;
-  /** The 256px desktop rail cannot hold the footer text and button on one line. */
+  /** The 256px desktop rail consolidates quick check-ins here instead of duplicating a top banner. */
   compact?: boolean;
 }) {
   const { isDark } = useAppTheme();
@@ -734,6 +766,61 @@ function TodayHabitSection({
             进行中 {habits.length} 个 · {cycleSummary(habits)} · 本期累计 {totalDone} 天
             {unscheduledCount > 0 ? ` · 今天无安排 ${unscheduledCount} 项` : ''}
           </Text>
+          {compact && uncheckedHabits.length > 0 && onCompleteHabit !== undefined ? (
+            <View className="border-t border-border/50 pt-2.5 dark:border-border-dark/50">
+              <View className="mb-1 flex-row items-center justify-between">
+                <View className="flex-row items-center gap-1.5">
+                  <Text className="font-sans text-[11px] font-semibold text-muted dark:text-muted-dark">
+                    今日习惯待打卡
+                  </Text>
+                  <View className="min-w-[18px] items-center rounded-full bg-accent-soft px-1.5 py-px dark:bg-accent-soft-dark">
+                    <Text className="font-sans text-[10px] font-bold text-accent dark:text-accent-dark">
+                      {uncheckedHabits.length}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+              {uncheckedHabits.slice(0, 3).map((row, index) => (
+                <View
+                  key={row.habit.id}
+                  className={cn(
+                    'flex-row items-center justify-between gap-2 py-1.5',
+                    index > 0 && 'border-t border-border/40 dark:border-border-dark/40',
+                  )}
+                >
+                  <Text
+                    className="flex-1 font-sans text-xs font-medium text-ink dark:text-ink-dark"
+                    numberOfLines={1}
+                  >
+                    {row.habit.title}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`快速打卡：${row.habit.title}`}
+                    hitSlop={CHIP_HIT_SLOP}
+                    onPress={() => onCompleteHabit(row.today!.id, row.habit)}
+                    className="h-7 shrink-0 items-center justify-center rounded-full border border-accent/30 bg-accent-soft px-2.5 transition-colors hover:bg-accent/15 active:bg-accent/20 dark:border-accent-dark/40 dark:bg-accent-soft-dark"
+                  >
+                    <Text className="font-sans text-[11px] font-semibold text-accent dark:text-accent-dark">
+                      ✓ 打卡
+                    </Text>
+                  </Pressable>
+                </View>
+              ))}
+              {uncheckedHabits.length > 3 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="查看全部未打卡习惯"
+                  onPress={() => router.push('/habits')}
+                  className="pt-1"
+                >
+                  <Text className="font-sans text-[11px] text-muted dark:text-muted-dark">
+                    还有 {uncheckedHabits.length - 3} 项…
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
           {catchUpRows.length > 0 ? (
             <View className="flex-row flex-wrap items-center gap-1.5">
               <Text className="font-sans text-xs text-muted dark:text-muted-dark">
@@ -1042,24 +1129,18 @@ export default function NowScreen() {
     [now],
   );
 
-  const subtitleParts = useMemo(() => {
-    const parts: string[] = [];
-    if (displayed !== null) {
-      if (displayed.action.projectId !== undefined) {
-        const title = projectTitles[displayed.action.projectId];
-        if (title !== undefined) parts.push(title);
-      }
-      if (displayed.action.kind === 'calendar') {
-        parts.push(`开始 ${formatLocalDateTime(displayed.action.startsAt)}`);
-      }
-      if (displayed.action.deadline !== undefined) {
-        // Spoken the same way the chip speaks it — the screen-reader label
-        // and the visible chip must not describe one deadline two ways.
-        parts.push(formatDeadline(displayed.action.deadline, now));
-      }
-    }
-    return parts;
-  }, [displayed, projectTitles, now]);
+  const heroProjectTitle =
+    displayed?.action.projectId !== undefined
+      ? projectTitles[displayed.action.projectId]
+      : undefined;
+  const heroStartsAt =
+    displayed !== null && displayed.action.kind === 'calendar'
+      ? `开始 ${formatLocalDateTime(displayed.action.startsAt)}`
+      : null;
+  const hasHeroMeta =
+    heroProjectTitle !== undefined ||
+    heroStartsAt !== null ||
+    displayed?.action.deadline !== undefined;
 
   const habits = habitRows ?? [];
   const todayRows = useMemo(() => habits.filter((row) => row.today !== null), [habits]);
@@ -1106,8 +1187,10 @@ export default function NowScreen() {
     habitRows !== null ? (
       <TodayHabitSection
         habits={habits}
+        uncheckedHabits={uncheckedHabits}
         todayDone={todayDone}
         todayRowsCount={todayRows.length}
+        onCompleteHabit={handleCompleteHabit}
         onCatchUpHabit={handleCatchUpHabit}
         compact={showRail}
       />
@@ -1154,11 +1237,10 @@ export default function NowScreen() {
         {/* Filter and Context Card — Primary Engine Input */}
         <FilterContextCard settings={settings} update={update} />
 
-        {/* Issue #61: habits are daily and easy to forget — surface the
-         *  unchecked ones ABOVE the execution hero, with a one-tap check-in.
-         *  Hidden when nothing is open (the bottom section stays as the full
-         *  view). */}
-        {uncheckedHabits.length > 0 ? (
+        {/* Issue #61: on narrow / single-column screens, surface unchecked habits
+         *  above the hero with one-tap check-in; on wide desktop they live
+         *  inside the right-rail habit card so the hero stays the #1 focal block. */}
+        {!showRail && uncheckedHabits.length > 0 ? (
           <Card variant="outlined" className="gap-1 px-4 pb-2 pt-3">
             <View className="flex-row items-center justify-between pb-1">
               <View className="flex-row items-center gap-2">
@@ -1346,35 +1428,67 @@ export default function NowScreen() {
                           value={(displayed.action as NextCandidate).note ?? ''}
                         />
                       ) : null}
-                      {subtitleParts.length > 0 ? (
-                        <Text className="mt-2 font-sans text-[13px] text-muted dark:text-muted-dark">
-                          {subtitleParts.join(' · ')}
-                        </Text>
+                      {hasHeroMeta ? (
+                        <View className="mt-2.5 flex-row flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                          {heroProjectTitle !== undefined ? (
+                            <View className="flex-row items-center gap-1">
+                              <Ionicons
+                                name="folder-outline"
+                                size={13}
+                                color={isDark ? colors.mutedDark : colors.muted}
+                              />
+                              <Text className="font-sans text-[13px] text-muted dark:text-muted-dark">
+                                {heroProjectTitle}
+                              </Text>
+                            </View>
+                          ) : null}
+                          {heroStartsAt !== null ? (
+                            <View className="flex-row items-center gap-1">
+                              <Ionicons
+                                name="calendar-outline"
+                                size={13}
+                                color={isDark ? colors.mutedDark : colors.muted}
+                              />
+                              <Text className="font-sans text-[13px] text-muted dark:text-muted-dark">
+                                {heroStartsAt}
+                              </Text>
+                            </View>
+                          ) : null}
+                          <DeadlineChip deadline={displayed.action.deadline} now={now} />
+                        </View>
                       ) : null}
 
                       {displayReasons.length > 0 ? (
-                        <View className="mt-4 flex-row flex-wrap items-center gap-x-2 gap-y-1 border-t border-dashed border-border pt-3 dark:border-border-dark">
-                          <Text className="font-sans text-xs font-semibold text-ink/70 dark:text-ink-dark/70">
+                        <View className="mt-4 flex-row flex-wrap items-center gap-1.5 border-t border-dashed border-border pt-3 dark:border-border-dark">
+                          <Text className="mr-0.5 font-sans text-xs font-semibold text-ink/70 dark:text-ink-dark/70">
                             为什么是它？
                           </Text>
                           {displayReasons.map((reason, idx) => {
                             const primary = idx === primaryReasonIndex;
                             return (
-                              <Text
+                              <View
                                 key={`${reason.type}-${reason.code}`}
                                 className={cn(
-                                  'font-sans text-xs',
+                                  'rounded-md px-2 py-0.5',
                                   primary
-                                    ? 'font-semibold text-accent dark:text-accent-dark'
-                                    : 'text-muted dark:text-muted-dark',
+                                    ? 'bg-accent-soft dark:bg-accent-soft-dark'
+                                    : 'bg-subtle dark:bg-subtle-dark',
                                 )}
                               >
-                                {idx > 0 ? '· ' : ''}
-                                {primary ? '★ ' : ''}
-                                {reason.detail === 'earliest-deadline'
-                                  ? '临期事项中最早截止'
-                                  : REASON_LABELS[reason.code]}
-                              </Text>
+                                <Text
+                                  className={cn(
+                                    'font-sans text-xs',
+                                    primary
+                                      ? 'font-semibold text-accent dark:text-accent-dark'
+                                      : 'text-muted dark:text-muted-dark',
+                                  )}
+                                >
+                                  {primary ? '★ ' : ''}
+                                  {reason.detail === 'earliest-deadline'
+                                    ? '临期事项中最早截止'
+                                    : REASON_LABELS[reason.code]}
+                                </Text>
+                              </View>
                             );
                           })}
                         </View>
@@ -1553,7 +1667,7 @@ export default function NowScreen() {
 
           {/* Desktop right rail — the third column on a wide window. */}
           {showRail ? (
-            <View className="w-56 shrink-0 gap-3.5">
+            <View className="w-64 shrink-0 gap-3.5">
               {eligible.length > 0 ? (
                 <DesktopStatsCard
                   eligibleCount={eligible.length}

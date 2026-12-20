@@ -176,17 +176,39 @@ const THEME_OPTIONS: Array<{
   { value: 'dark', label: '深色模式', icon: 'moon-outline' },
 ];
 
-/** 小节标题（语义分组，静雅克制） */
+type SettingsSectionId = 'general' | 'notifications' | 'sync' | 'about';
+
+const SETTINGS_SECTIONS: Array<{
+  id: SettingsSectionId;
+  title: string;
+  icon: IoniconsName;
+}> = [
+  { id: 'general', title: '通用', icon: 'options-outline' },
+  { id: 'notifications', title: '通知与声音', icon: 'notifications-outline' },
+  { id: 'sync', title: '数据与同步', icon: 'cloud-outline' },
+  { id: 'about', title: '关于', icon: 'information-circle-outline' },
+];
+
+function parseSettingsSection(value: string | undefined): SettingsSectionId | null {
+  if (value === 'general' || value === 'notifications' || value === 'sync' || value === 'about') {
+    return value;
+  }
+  return null;
+}
+
+/** 面板内小节标题 */
 function SectionHeader({
   title,
   icon,
+  first = false,
 }: {
   title: string;
   icon: keyof typeof Ionicons.glyphMap;
+  first?: boolean;
 }) {
   const { isDark } = useAppTheme();
   return (
-    <View className="mb-2.5 mt-8 flex-row items-center gap-1.5 px-1">
+    <View className={cn('mb-2.5 flex-row items-center gap-1.5 px-1', first ? 'mt-0' : 'mt-5')}>
       <Ionicons name={icon} size={14} color={isDark ? colors.mutedDark : colors.muted} />
       <Text className="font-sans text-xs font-semibold tracking-wide text-muted dark:text-muted-dark">
         {title}
@@ -416,7 +438,8 @@ export default function SettingsScreen() {
     false: isDark ? colors.borderDark : colors.border,
     true: isDark ? colors.accentDark : colors.accent,
   };
-  const switchThumbColor = '#ffffff';
+  const switchThumbColor = colors.onAccent;
+  const scrollViewRef = useRef<ScrollView>(null);
   const { state, storedConfig, ownerToken, connect, disconnect } = useCloudSync();
   // 同步状态（issue #22）：已配置同步时才去读队列深度（断开态没有可展示的号）。
   const {
@@ -465,7 +488,20 @@ export default function SettingsScreen() {
   // The deep-link route (`app/sync.tsx`) hands a failed connect back here
   // as `?syncError=…` so the user SEES the reason instead of a silent
   // no-op. Read once per arrival (the value is a fresh string each time).
-  const { syncError } = useLocalSearchParams<{ syncError?: string }>();
+  const { syncError, section: sectionParam } = useLocalSearchParams<{
+    syncError?: string;
+    section?: string;
+  }>();
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>(() => {
+    if (typeof syncError === 'string' && syncError !== '') return 'sync';
+    return parseSettingsSection(sectionParam) ?? 'general';
+  });
+  // Disconnected Cloud Sync starts collapsed for local-only users; clicking
+  // 「配置云同步」, arriving with `?syncError=`, or having a stored config
+  // opens it immediately.
+  const [syncSetupOpen, setSyncSetupOpen] = useState(
+    () => typeof syncError === 'string' && syncError !== '',
+  );
   // Mode switcher for onboarding: 'pair' (paste connection string / scan QR)
   // vs 'self_host' (first device connecting to newly self-hosted server without token).
   const [syncMode, setSyncMode] = useState<SyncMode>('pair');
@@ -566,8 +602,15 @@ export default function SettingsScreen() {
   // error (the same three-state copy — the route and this screen share ONE
   // connect(), so the message is literally the same string).
   useEffect(() => {
+    const parsed = parseSettingsSection(sectionParam);
+    if (parsed !== null) setActiveSection(parsed);
+  }, [sectionParam]);
+
+  useEffect(() => {
     if (typeof syncError === 'string' && syncError !== '') {
       setError(syncError);
+      setActiveSection('sync');
+      setSyncSetupOpen(true);
     }
   }, [syncError]);
 
@@ -641,55 +684,48 @@ export default function SettingsScreen() {
     if (error !== null) setError(null);
   };
 
-  return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      className="flex-1 bg-canvas dark:bg-canvas-dark"
-    >
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{
-          paddingTop: topPadding,
-          paddingHorizontal: isDesktop ? 32 : 16,
-          paddingBottom: 40,
-        }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View className="mx-auto w-full max-w-6xl pb-12">
-        {/* Header block (matches the other tabs) */}
-        <ScreenHeader title="设置" subtitle="设备与云同步。" className="mb-1" />
+  const selectSection = (sectionId: SettingsSectionId): void => {
+    setActiveSection(sectionId);
+    scrollViewRef.current?.scrollTo({ y: 0, animated: false });
+  };
 
-        {/* Section 1: 通用与偏好 */}
-        <SectionHeader title="通用与偏好" icon="options-outline" />
-        <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
-          <View className="gap-1">
-            <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
-              外观主题
-            </Text>
-            <Text className="font-sans text-xs text-muted dark:text-muted-dark">
-              选择跟随系统设置，或固定使用浅色 / 深色外观。
-            </Text>
-          </View>
-          <View className="flex-row gap-2">
-            {THEME_OPTIONS.map((option) => (
+  const showSyncSetup = syncSetupOpen || storedConfig !== null || error !== null;
+  const syncHasIssue =
+    (state === 'connected' && syncDisplay.kind === 'failed') || error !== null;
+
+  const generalPanel = (
+    <View className="pb-10">
+      <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
+        <View className="gap-1">
+          <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
+            外观主题
+          </Text>
+          <Text className="font-sans text-xs text-muted dark:text-muted-dark">
+            跟随系统或固定使用浅色 / 深色。
+          </Text>
+        </View>
+        <View className="flex-row items-center gap-1 rounded-xl border border-border/60 bg-subtle p-1 dark:border-border-dark/60 dark:bg-subtle-dark">
+          {THEME_OPTIONS.map((option) => {
+            const selected = preference === option.value;
+            return (
               <Pressable
                 key={option.value}
                 accessibilityRole="button"
                 accessibilityLabel={`主题：${option.label}`}
-                accessibilityState={{ selected: preference === option.value }}
+                accessibilityState={{ selected }}
                 onPress={() => void updatePreference(option.value)}
                 className={cn(
-                  'flex-1 flex-col items-center justify-center gap-1.5 rounded-xl border px-2 py-3 transition-colors',
-                  preference === option.value
-                    ? 'border-accent/60 bg-accent-soft dark:border-accent-dark/60 dark:bg-accent-soft-dark'
-                    : 'border-border bg-surface hover:bg-subtle dark:border-border-dark dark:bg-surface-dark dark:hover:bg-surface-container-dark',
+                  'h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-lg px-2 transition-colors',
+                  selected
+                    ? 'bg-surface shadow-xs dark:bg-surface-container-dark'
+                    : 'hover:bg-surface/60 active:bg-surface/80 dark:hover:bg-surface-dark/70',
                 )}
               >
                 <Ionicons
                   name={option.icon}
-                  size={18}
+                  size={15}
                   color={
-                    preference === option.value
+                    selected
                       ? isDark
                         ? colors.accentDark
                         : colors.accent
@@ -700,54 +736,59 @@ export default function SettingsScreen() {
                 />
                 <Text
                   className={cn(
-                    'font-sans text-xs font-semibold',
-                    preference === option.value
-                      ? 'text-accent dark:text-accent-dark'
-                      : 'text-ink dark:text-ink-dark',
+                    'font-sans text-xs',
+                    selected
+                      ? 'font-semibold text-accent dark:text-accent-dark'
+                      : 'font-medium text-muted dark:text-muted-dark',
                   )}
                 >
                   {option.label}
                 </Text>
               </Pressable>
-            ))}
-          </View>
-          <Text className="font-sans text-[11px] text-muted dark:text-muted-dark">
-            主题、专注时长与 Now 页可用时间随账本同步；通知、日历与更新设置保留在本机。
-          </Text>
+            );
+          })}
+        </View>
+        <Text className="font-sans text-[11px] text-muted dark:text-muted-dark">
+          外观、专注时长与可用时间随账本同步；通知与更新保留在本机。
+        </Text>
 
-          {/* Issue #90: optional reference library. OFF hides the entry and
-           *  the Clarify choice; it never deletes stored references. */}
-          <View className="flex-row items-center justify-between gap-2 border-t border-border/40 pt-3 dark:border-border-dark/40">
-            <View className="flex-1 min-w-0 pr-2">
-              <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
-                资料库
+        {/* Issue #90: optional reference library. OFF hides the entry and
+         *  the Clarify choice; it never deletes stored references. */}
+        <View className="flex-row items-center justify-between gap-2 border-t border-border/40 pt-3.5 dark:border-border-dark/40">
+          <View className="flex-1 min-w-0 pr-2">
+            <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
+              资料库
+            </Text>
+            <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
+              归档资料与链接，关闭后仅隐藏入口、保留已有内容。
+            </Text>
+            {referenceLibraryError !== null ? (
+              <Text className="mt-1 font-sans text-[11px] leading-tight text-danger dark:text-danger-dark">
+                设置未保存，开关已恢复为原来的值，请重试。
               </Text>
-              <Text className="mt-0.5 font-sans text-[11px] leading-tight text-muted dark:text-muted-dark">
-                归档资料与链接。关闭后隐藏「现在」页入口和澄清时的「资料」选项，已有资料保留。
-              </Text>
-              {referenceLibraryError !== null ? (
-                <Text className="mt-1 font-sans text-[11px] leading-tight text-danger dark:text-danger-dark">
-                  设置未保存，开关已恢复为原来的值，请重试。
-                </Text>
-              ) : null}
-            </View>
-            <View className="shrink-0">
-              <Switch
-                accessibilityLabel="启用资料库"
-                value={referenceLibraryEnabled}
-                onValueChange={(value) => void setReferenceLibraryEnabled(value)}
-                trackColor={switchTrackColor}
-                thumbColor={switchThumbColor}
-                {...({ activeThumbColor: switchThumbColor } as object)}
-              />
-            </View>
+            ) : null}
           </View>
-        </Card>
+          <View className="shrink-0">
+            <Switch
+              accessibilityLabel="启用资料库"
+              value={referenceLibraryEnabled}
+              onValueChange={(value) => void setReferenceLibraryEnabled(value)}
+              trackColor={switchTrackColor}
+              thumbColor={switchThumbColor}
+              {...({ activeThumbColor: switchThumbColor } as object)}
+            />
+          </View>
+        </View>
+      </Card>
+    </View>
+  );
 
-        {/* Section 2: 提醒与通知 */}
-        <SectionHeader title="提醒与通知" icon="notifications-outline" />
-        <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
-          {/* 1) 有效状态先行（issue #45 R5）：应用内开关 ∧ 系统授权，未授权绝不显示为「已开启」。 */}
+  const notificationsPanel = (
+    <View className="pb-10">
+      <SectionHeader title="提醒与习惯" icon="notifications-outline" first />
+      <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
+        {/* 1) 有效状态先行（issue #45 R5）：应用内开关 ∧ 系统授权，未授权绝不显示为「已开启」。 */}
+        <View className="gap-3">
           <View className="flex-row items-center gap-3">
             <View className="h-8 w-8 rounded-lg bg-surface-container/60 dark:bg-surface-container-dark/60 items-center justify-center shrink-0">
               <Ionicons name="notifications-outline" size={16} color={isDark ? colors.mutedDark : colors.muted} />
@@ -756,7 +797,7 @@ export default function SettingsScreen() {
               <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
                 {notificationState.title}
               </Text>
-              <Text className="mt-0.5 font-sans text-[11px] leading-tight text-muted dark:text-muted-dark">
+              <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
                 {notificationState.detail}
               </Text>
               {deliveryFailure === null ? null : (
@@ -767,160 +808,88 @@ export default function SettingsScreen() {
             </View>
           </View>
 
-          {/* 2) 应用内开关（与系统权限相互独立）。 */}
-          <View className="flex-row items-center justify-between gap-2 border-t border-border/40 pt-3 dark:border-border-dark/40">
-            <View className="flex-1 min-w-0 pr-2">
-              <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
-                应用内提醒
-              </Text>
-              <Text className="mt-0.5 font-sans text-[11px] leading-tight text-muted dark:text-muted-dark">
-                应用内偏好，与系统权限相互独立；关掉后已排入系统的提醒会立即撤销。
-              </Text>
-            </View>
-            <View className="shrink-0">
-              <Switch
-                accessibilityLabel="应用内通知总开关"
-                value={masterEnabled ?? true}
-                onValueChange={(val) => {
-                  void setMasterEnabled(val);
-                  if (val && notificationPermission?.status === 'undetermined') {
-                    void requestPermission();
-                  }
-                }}
-                trackColor={switchTrackColor}
-                thumbColor={switchThumbColor}
-                {...({ activeThumbColor: switchThumbColor } as object)}
-              />
-            </View>
-          </View>
-
-          {/* 3) 平台动作：native 提供开启通知按钮，被拒后引导至设置；
-           *    web 受浏览器机制所限，保留手势入口。 */}
+          {/* 平台动作：native 提供开启通知按钮，被拒后引导至设置；web 保留手势入口。 */}
           {notificationAction === null ? null : (
-            <View className="border-t border-border/40 pt-2.5 dark:border-border-dark/40">
+            <View className="gap-2 rounded-xl bg-subtle/60 p-3 dark:bg-subtle-dark/70 md:flex-row md:items-center md:justify-between md:gap-4">
+              <Text className="font-sans text-xs leading-5 text-muted dark:text-muted-dark md:flex-1">
+                {notificationAction === 'native-request'
+                  ? '开启系统通知权限后，到期与习惯打卡将准时提醒。'
+                  : notificationAction === 'web-request'
+                    ? isIosWebSafari()
+                      ? 'iOS Safari 需先「添加到主屏幕」才能接收系统通知。'
+                      : '浏览器需要你手动允许一次通知权限。'
+                    : Platform.OS === 'ios'
+                      ? '已拒绝系统权限，请在系统设置中重新允许。'
+                      : '系统通知权限已被拒绝，请在系统设置中开启。'}
+              </Text>
               {notificationAction === 'native-request' ? (
-                <View className="gap-2 md:flex-row md:items-center md:gap-4">
-                  <Text className="font-sans text-xs leading-5 text-muted dark:text-muted-dark md:flex-1">
-                    开启系统通知权限后，任务到期与习惯打卡将准时提醒。
-                  </Text>
-                  <Button
-                    label="开启通知"
-                    variant="secondary"
-                    onPress={() => {
-                      void requestPermission();
-                    }}
-                  />
-                </View>
+                <Button
+                  size="sm"
+                  label="开启通知"
+                  variant="secondary"
+                  onPress={() => {
+                    void requestPermission();
+                  }}
+                />
               ) : notificationAction === 'web-request' ? (
-                <View className="gap-2 md:flex-row md:items-center md:gap-4">
-                  <Text className="font-sans text-xs leading-5 text-muted dark:text-muted-dark md:flex-1">
-                    {isIosWebSafari()
-                      ? 'iOS Safari 需将 Nextdo「添加到主屏幕」后即可接收系统通知。'
-                      : '浏览器要求由你手动开启一次，允许此网站发送通知。'}
-                  </Text>
-                  <Button
-                    label="开启浏览器通知"
-                    variant="secondary"
-                    onPress={() => {
-                      void requestPermission();
-                    }}
-                  />
-                </View>
+                <Button
+                  size="sm"
+                  label="开启浏览器通知"
+                  variant="secondary"
+                  onPress={() => {
+                    void requestPermission();
+                  }}
+                />
               ) : (
-                <View className="gap-2 md:flex-row md:items-center md:gap-4">
-                  <Text className="font-sans text-xs leading-5 text-muted dark:text-muted-dark md:flex-1">
-                    {Platform.OS === 'ios'
-                      ? '已拒绝过系统权限 — 只能到系统设置里重新允许。'
-                      : '系统通知权限已被拒绝 — 到系统设置里为 Nextdo 重新开启即可。'}
-                  </Text>
-                  <Button label="去系统设置" variant="secondary" onPress={openSystemSettings} />
-                </View>
+                <Button size="sm" label="去系统设置" variant="secondary" onPress={openSystemSettings} />
               )}
             </View>
           )}
+        </View>
 
-          {/* Habit Check-in Reminders inside Notification card */}
-          <View className="border-t border-border/40 pt-3 dark:border-border-dark/40">
-            <View className="flex-row items-center justify-between gap-2">
-              <View className="flex-row items-center gap-3 flex-1 min-w-0 pr-1">
-                <View className="h-8 w-8 rounded-lg bg-surface-container/60 dark:bg-surface-container-dark/60 items-center justify-center shrink-0">
-                  <Ionicons name="calendar-outline" size={16} color={isDark ? colors.mutedDark : colors.muted} />
-                </View>
-                <View className="flex-1 min-w-0">
-                  <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
-                    习惯打卡提醒
-                  </Text>
-                  <Text className="mt-0.5 font-sans text-xs text-muted dark:text-muted-dark leading-tight">
-                    未完成习惯到点提醒，避免漏打卡。
-                  </Text>
-                </View>
-              </View>
-              <View className="shrink-0">
-                <Switch
-                  accessibilityLabel="开启习惯打卡提醒"
-                  value={habitReminderOptions?.enabled ?? true}
-                  onValueChange={(val) => void updateHabitReminders({ enabled: val })}
-                  trackColor={switchTrackColor}
-                  thumbColor={switchThumbColor}
-                  {...({ activeThumbColor: switchThumbColor } as object)}
-                />
-              </View>
-            </View>
-
-            {habitReminderOptions?.enabled ? (
-              <View className="gap-2.5 pt-3">
-                {allWindowedHabits ? (
-                  <View className="gap-1 rounded-lg bg-surface-container/30 p-2.5 dark:bg-surface-container-dark/30">
-                    <Text className="font-sans text-xs font-medium text-ink dark:text-ink-dark">
-                      时间窗口提醒已就绪
-                    </Text>
-                    <Text className="font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
-                      当前所有习惯均已设置时间窗口，将在各自时间窗口开始前与结束前（未打卡时）自动提醒，无需配置全天提醒时刻。
-                    </Text>
-                  </View>
-                ) : (
-                  <View className="flex-row items-center justify-between rounded-lg bg-surface-container/20 p-2.5 dark:bg-surface-container-dark/20">
-                    <View className="flex-1 pr-2">
-                      <Text className="font-sans text-xs font-medium text-ink dark:text-ink-dark">
-                        全天习惯提醒时刻
-                      </Text>
-                      <Text className="font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
-                        无时间窗口的习惯在此刻提醒；有窗口的在窗口开始前与结束前提醒。
-                      </Text>
-                    </View>
-                    <View className="w-28">
-                      <PickerField
-                        label="全天提醒时刻"
-                        value={habitReminderOptions.allDayReminderHhmm}
-                        placeholder="21:00"
-                        onPress={() => setOpenHabitTimePicker(true)}
-                      />
-                    </View>
-                  </View>
-                )}
-              </View>
-            ) : null}
+        {/* 2) 应用内开关（与系统权限相互独立）。 */}
+        <View className="flex-row items-center justify-between gap-2 border-t border-border/40 pt-3.5 dark:border-border-dark/40">
+          <View className="flex-1 min-w-0 pr-2">
+            <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
+              应用内提醒
+            </Text>
+            <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
+              独立于系统权限，关闭后立即撤销已排提醒。
+            </Text>
           </View>
-        </Card>
+          <View className="shrink-0">
+            <Switch
+              accessibilityLabel="应用内通知总开关"
+              value={masterEnabled ?? true}
+              onValueChange={(val) => {
+                void setMasterEnabled(val);
+                if (val && notificationPermission?.status === 'undetermined') {
+                  void requestPermission();
+                }
+              }}
+              trackColor={switchTrackColor}
+              thumbColor={switchThumbColor}
+              {...({ activeThumbColor: switchThumbColor } as object)}
+            />
+          </View>
+        </View>
 
-        {/* Section 3: 声音与日历（issue #54） */}
-        <SectionHeader title="声音与日历" icon="volume-high-outline" />
-        <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
-          {/* 1) 提醒提示音开关。 */}
+        {/* Habit Check-in Reminders inside Notification card */}
+        <View className="border-t border-border/40 pt-3.5 dark:border-border-dark/40">
           <View className="flex-row items-center justify-between gap-2">
             <View className="flex-1 min-w-0 pr-2">
               <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
-                提醒音效
+                习惯打卡提醒
               </Text>
-              <Text className="mt-0.5 font-sans text-[11px] leading-tight text-muted dark:text-muted-dark">
-                提醒触发时播放提示音（音量跟随系统音量）。
+              <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
+                未完成习惯到点提醒。
               </Text>
             </View>
             <View className="shrink-0">
               <Switch
-                accessibilityLabel="提醒音效"
-                value={notificationSettings?.reminderSoundEnabled ?? true}
-                onValueChange={(val) => void updateSettings({ reminderSoundEnabled: val })}
+                accessibilityLabel="开启习惯打卡提醒"
+                value={habitReminderOptions?.enabled ?? true}
+                onValueChange={(val) => void updateHabitReminders({ enabled: val })}
                 trackColor={switchTrackColor}
                 thumbColor={switchThumbColor}
                 {...({ activeThumbColor: switchThumbColor } as object)}
@@ -928,57 +897,120 @@ export default function SettingsScreen() {
             </View>
           </View>
 
-          {/* 2) 专注结束音效开关。 */}
-          <View className="flex-row items-center justify-between gap-2 border-t border-border/40 pt-3 dark:border-border-dark/40">
-            <View className="flex-1 min-w-0 pr-2">
-              <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
-                专注结束音效
-              </Text>
-              <Text className="mt-0.5 font-sans text-[11px] leading-tight text-muted dark:text-muted-dark">
-                计时结束时播放提示音，避免错过收尾。
-              </Text>
+          {habitReminderOptions?.enabled ? (
+            <View className="pt-3">
+              {allWindowedHabits ? (
+                <View className="gap-1 rounded-xl bg-subtle/60 p-3 dark:bg-subtle-dark/70">
+                  <Text className="font-sans text-xs font-medium text-ink dark:text-ink-dark">
+                    时间窗口提醒已就绪
+                  </Text>
+                  <Text className="font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
+                    当前习惯均已设时间窗口，将在窗口前后自动提醒。
+                  </Text>
+                </View>
+              ) : (
+                <View className="flex-row items-center justify-between gap-3 rounded-xl bg-subtle/60 p-3 dark:bg-subtle-dark/70">
+                  <View className="flex-1">
+                    <Text className="font-sans text-xs font-semibold text-ink dark:text-ink-dark">
+                      全天习惯提醒时刻
+                    </Text>
+                    <Text className="mt-0.5 font-sans text-[11px] text-muted dark:text-muted-dark">
+                      无时间窗口的习惯在此刻提醒。
+                    </Text>
+                  </View>
+                  <View className="w-28">
+                    <PickerField
+                      label="全天提醒时刻"
+                      value={habitReminderOptions.allDayReminderHhmm}
+                      placeholder="21:00"
+                      onPress={() => setOpenHabitTimePicker(true)}
+                    />
+                  </View>
+                </View>
+              )}
             </View>
-            <View className="shrink-0">
-              <Switch
-                accessibilityLabel="专注结束音效"
-                value={notificationSettings?.focusSoundEnabled ?? true}
-                onValueChange={(val) => void updateSettings({ focusSoundEnabled: val })}
-                trackColor={switchTrackColor}
-                thumbColor={switchThumbColor}
-                {...({ activeThumbColor: switchThumbColor } as object)}
-              />
-            </View>
-          </View>
+          ) : null}
+        </View>
+      </Card>
 
-          {/* 3) 音色选择：点击即试听并保存。 */}
-          <View className="rounded-xl bg-surface-container/30 p-2.5 dark:bg-surface-container-dark/30">
-            <View className="flex-row items-center justify-between">
-              <Text className="font-sans text-xs font-medium text-ink dark:text-ink-dark">音色</Text>
-              <Text className="font-sans text-[11px] text-muted dark:text-muted-dark">点击可试听</Text>
-            </View>
-            <View className="mt-2 flex-row gap-2">
-              {SOUND_TONES.map((tone) => (
+      <SectionHeader title="声音与音效" icon="volume-high-outline" />
+      <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
+        {/* 1) 提醒提示音开关。 */}
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-1 min-w-0 pr-2">
+            <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
+              提醒音效
+            </Text>
+            <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
+              提醒触发时播放提示音。
+            </Text>
+          </View>
+          <View className="shrink-0">
+            <Switch
+              accessibilityLabel="提醒音效"
+              value={notificationSettings?.reminderSoundEnabled ?? true}
+              onValueChange={(val) => void updateSettings({ reminderSoundEnabled: val })}
+              trackColor={switchTrackColor}
+              thumbColor={switchThumbColor}
+              {...({ activeThumbColor: switchThumbColor } as object)}
+            />
+          </View>
+        </View>
+
+        {/* 2) 专注结束音效开关。 */}
+        <View className="flex-row items-center justify-between gap-2 border-t border-border/40 pt-3.5 dark:border-border-dark/40">
+          <View className="flex-1 min-w-0 pr-2">
+            <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
+              专注结束音效
+            </Text>
+            <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
+              专注计时结束时播放提示音。
+            </Text>
+          </View>
+          <View className="shrink-0">
+            <Switch
+              accessibilityLabel="专注结束音效"
+              value={notificationSettings?.focusSoundEnabled ?? true}
+              onValueChange={(val) => void updateSettings({ focusSoundEnabled: val })}
+              trackColor={switchTrackColor}
+              thumbColor={switchThumbColor}
+              {...({ activeThumbColor: switchThumbColor } as object)}
+            />
+          </View>
+        </View>
+
+        {/* 3) 音色选择：点击即试听并保存。 */}
+        <View className="gap-2 border-t border-border/40 pt-3.5 dark:border-border-dark/40">
+          <View className="flex-row items-center justify-between">
+            <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">音色</Text>
+            <Text className="font-sans text-[11px] text-muted dark:text-muted-dark">点击可试听</Text>
+          </View>
+          <View className="flex-row items-center gap-1 rounded-xl border border-border/60 bg-subtle p-1 dark:border-border-dark/60 dark:bg-subtle-dark">
+            {SOUND_TONES.map((tone) => {
+              const selected = notificationSettings?.soundTone === tone;
+              return (
                 <Pressable
                   key={tone}
                   accessibilityLabel={`音色：${SOUND_TONE_LABELS[tone]}`}
                   accessibilityHint="双击试听并设为当前音色"
                   accessibilityRole="button"
+                  accessibilityState={{ selected }}
                   onPress={() => {
                     void updateSettings({ soundTone: tone });
                     void playNotificationTone(tone);
                   }}
                   className={cn(
-                    'flex-1 items-center gap-1.5 rounded-xl border px-2 py-2.5',
-                    notificationSettings?.soundTone === tone
-                      ? 'border-accent bg-accent/10'
-                      : 'border-border/60 dark:border-border-dark/60',
+                    'h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-lg px-2 transition-colors',
+                    selected
+                      ? 'bg-surface shadow-xs dark:bg-surface-container-dark'
+                      : 'hover:bg-surface/60 active:bg-surface/80 dark:hover:bg-surface-dark/70',
                   )}
                 >
                   <Ionicons
                     name={SOUND_TONE_ICONS[tone]}
-                    size={18}
+                    size={15}
                     color={
-                      notificationSettings?.soundTone === tone
+                      selected
                         ? isDark
                           ? colors.accentDark
                           : colors.accent
@@ -989,324 +1021,297 @@ export default function SettingsScreen() {
                   />
                   <Text
                     className={cn(
-                      'font-sans text-xs font-semibold',
-                      notificationSettings?.soundTone === tone
-                        ? 'text-accent dark:text-accent-dark'
-                        : 'text-ink dark:text-ink-dark',
+                      'font-sans text-xs',
+                      selected
+                        ? 'font-semibold text-accent dark:text-accent-dark'
+                        : 'font-medium text-muted dark:text-muted-dark',
                     )}
                   >
                     {SOUND_TONE_LABELS[tone]}
                   </Text>
                 </Pressable>
-              ))}
-            </View>
+              );
+            })}
           </View>
+        </View>
+      </Card>
 
-          {/* 4) 提醒方式（issue #63）：决定提醒由谁发出。 */}
-          <View className="border-t border-border/40 pt-3 dark:border-border-dark/40">
-            <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
-              提醒方式
-            </Text>
-            <Text className="mt-0.5 font-sans text-[11px] leading-tight text-muted dark:text-muted-dark">
-              {calendarPermission.supported
-                ? '系统日历会把提醒写成带闹钟的日历事件，应用被划掉也能响；应用内通知依赖后台调度。'
-                : '当前平台不支持系统日历，提醒由应用内通知发出。'}
-            </Text>
-            <View className="mt-2 flex-row gap-2">
-              {REMINDER_DELIVERY_CHANNELS.filter(
-                (channel) => channel !== 'calendar' || calendarPermission.supported,
-              ).map((channel) => (
-                <Pressable
-                  key={channel}
-                  accessibilityRole="button"
-                  accessibilityLabel={`提醒方式：${REMINDER_CHANNEL_LABELS[channel]}`}
-                  accessibilityHint={REMINDER_CHANNEL_HINTS[channel]}
-                  accessibilityState={{ selected: (notificationSettings?.reminderChannel ?? 'app') === channel }}
-                  onPress={() => {
-                    // The calendar channels need the OS permission first —
-                    // the same request path the sync switch below uses, so
-                    // the user sees one intent prompt, not two.
-                    if (channel === 'app') {
-                      void updateSettings({ reminderChannel: channel });
-                      return;
-                    }
-                    void calendarPermission.requestAccess().then((next) => {
-                      if (next === 'granted') {
-                        void updateSettings({ reminderChannel: channel });
-                      }
-                    });
-                  }}
-                  className={cn(
-                    'flex-1 items-center gap-1 rounded-xl border px-2 py-2.5',
-                    (notificationSettings?.reminderChannel ?? 'app') === channel
-                      ? 'border-accent bg-accent/10'
-                      : 'border-border/60 dark:border-border-dark/60',
-                  )}
-                >
-                  <Ionicons
-                    name={REMINDER_CHANNEL_ICONS[channel]}
-                    size={18}
-                    color={
-                      (notificationSettings?.reminderChannel ?? 'app') === channel
-                        ? isDark
-                          ? colors.accentDark
-                          : colors.accent
-                        : isDark
-                          ? colors.mutedDark
-                          : colors.muted
-                    }
-                  />
-                  <Text
-                    className={cn(
-                      'font-sans text-xs font-semibold',
-                      (notificationSettings?.reminderChannel ?? 'app') === channel
-                        ? 'text-accent dark:text-accent-dark'
-                        : 'text-ink dark:text-ink-dark',
-                    )}
-                  >
-                    {REMINDER_CHANNEL_LABELS[channel]}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            {notificationSettings?.reminderChannel !== undefined &&
-            notificationSettings.reminderChannel !== 'app' &&
-            calendarPermission.permission === 'denied' ? (
-              <Text className="mt-2 font-sans text-[11px] leading-relaxed text-danger dark:text-danger-dark">
-                日历权限已被拒绝，提醒会退回应用内通知。请允许 Nextdo 访问日历后重新选择。
+      {/* 系统日历仅在支持日历能力的平台展示（Web 不渲染重复的不可用占位）。 */}
+      {calendarPermission.supported ? (
+        <>
+          <SectionHeader title="系统日历" icon="calendar-outline" />
+          <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
+            {/* 提醒方式（issue #63）：决定提醒由谁发出。 */}
+            <View>
+              <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
+                提醒方式
               </Text>
-            ) : null}
-          </View>
-
-          {/* 5) 系统日历同步（issue #54）：原生与 macOS 桌面提供；其余平台明确说明。 */}
-          <View className="border-t border-border/40 pt-3 dark:border-border-dark/40">
-            {calendarPermission.supported ? (
-              <>
-                <View className="flex-row items-center justify-between gap-2">
-                  <View className="flex-1 min-w-0 pr-2">
-                    <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
-                      写入系统日历
-                    </Text>
-                    <Text className="mt-0.5 font-sans text-[11px] leading-tight text-muted dark:text-muted-dark">
-                      把有明确起止时间的行动同步为系统日历事件，由系统原生提醒；专注结束时也会自动写入一条专注记录。关闭后会清理已经写入的事件。
-                    </Text>
-                  </View>
-                  <View className="shrink-0">
-                    <Switch
-                      accessibilityLabel="写入系统日历"
-                      value={notificationSettings?.calendarEnabled ?? false}
-                      onValueChange={(val) => {
-                        if (!val) {
-                          void updateSettings({ calendarEnabled: false });
+              <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
+                选择由应用内通知或带闹钟的系统日历事件发出提醒。
+              </Text>
+              <View className="mt-2.5 flex-row items-center gap-1 rounded-xl border border-border/60 bg-subtle p-1 dark:border-border-dark/60 dark:bg-subtle-dark">
+                {REMINDER_DELIVERY_CHANNELS.map((channel) => {
+                  const selected = (notificationSettings?.reminderChannel ?? 'app') === channel;
+                  return (
+                    <Pressable
+                      key={channel}
+                      accessibilityRole="button"
+                      accessibilityLabel={`提醒方式：${REMINDER_CHANNEL_LABELS[channel]}`}
+                      accessibilityHint={REMINDER_CHANNEL_HINTS[channel]}
+                      accessibilityState={{ selected }}
+                      onPress={() => {
+                        if (channel === 'app') {
+                          void updateSettings({ reminderChannel: channel });
                           return;
                         }
                         void calendarPermission.requestAccess().then((next) => {
                           if (next === 'granted') {
-                            void updateSettings({ calendarEnabled: true });
-                            // Access just became readable — load the list so
-                            // the Google / iCloud options appear right away.
-                            void calendarTarget.refresh();
+                            void updateSettings({ reminderChannel: channel });
                           }
                         });
                       }}
-                      trackColor={switchTrackColor}
-                      thumbColor={switchThumbColor}
-                      {...({ activeThumbColor: switchThumbColor } as object)}
-                    />
-                  </View>
-                </View>
-
-                {!notificationSettings?.calendarEnabled &&
-                calendarPermission.permission === 'denied' ? (
-                  <View className="mt-2.5 gap-2">
-                    <Text className="font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
-                      未获得日历权限。请在系统设置中允许 Nextdo 访问日历，然后重新开启。
-                    </Text>
-                    <Button
-                      label="去系统设置开启日历"
-                      variant="secondary"
-                      onPress={() => void calendarPermission.openSystemSettings()}
-                    />
-                  </View>
-                ) : null}
-
-                {/*
-                  * 写入哪个日历（Google / iCloud / 本地）：系统日历数据库里
-                  * 已经有用户登录的账号，让他指定目标就能把提醒写进自己真正
-                  * 会看的那份日历，而不是 Nextdo 自建、日视图里看不到的那份。
-                  *
-                  * 这一块不跟着开关隐藏：没有授权时正是用户需要看到入口、
-                  * 知道要授权的地方，藏起来就变成找不到功能。
-                  */}
-                <View className="mt-3 gap-1.5 border-t border-border/40 pt-3 dark:border-border-dark/40">
-                  <Text className="font-sans text-xs font-medium text-ink dark:text-ink-dark">
-                    写入哪个日历
-                  </Text>
-
-                  {calendarTarget.permission !== 'granted' ? (
-                    <>
-                      <Text className="font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
-                        授权日历访问后，这里会列出你已登录的 Google、iCloud
-                        与本地日历，可以直接选一个作为写入目标。
-                      </Text>
-                      <Button
-                        label="授权并读取日历列表"
-                        variant="secondary"
-                        onPress={() => {
-                          void calendarPermission.requestAccess().then((next) => {
-                            if (next === 'granted') void calendarTarget.refresh();
-                          });
-                        }}
+                      className={cn(
+                        'h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-lg px-2 transition-colors',
+                        selected
+                          ? 'bg-surface shadow-xs dark:bg-surface-container-dark'
+                          : 'hover:bg-surface/60 active:bg-surface/80 dark:hover:bg-surface-dark/70',
+                      )}
+                    >
+                      <Ionicons
+                        name={REMINDER_CHANNEL_ICONS[channel]}
+                        size={15}
+                        color={
+                          selected
+                            ? isDark
+                              ? colors.accentDark
+                              : colors.accent
+                            : isDark
+                              ? colors.mutedDark
+                              : colors.muted
+                        }
                       />
-                    </>
-                  ) : !calendarTarget.loaded ? (
-                    <Text className="font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
-                      正在读取系统日历…
-                    </Text>
-                  ) : calendarTarget.calendars.length === 0 ? (
-                    <Text className="font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
-                      系统里没有可写入的日历。请在系统的「日历」应用里添加
-                      Google 或 iCloud 账号，然后重新打开本页。
-                    </Text>
-                  ) : (
-                    <>
-                      <Text className="font-sans text-[11px] leading-tight text-muted dark:text-muted-dark">
-                        列表来自系统日历，包含已登录的 Google、iCloud 与本地日历。
+                      <Text
+                        className={cn(
+                          'font-sans text-xs',
+                          selected
+                            ? 'font-semibold text-accent dark:text-accent-dark'
+                            : 'font-medium text-muted dark:text-muted-dark',
+                        )}
+                      >
+                        {REMINDER_CHANNEL_LABELS[channel]}
                       </Text>
-                      <View className="mt-1 gap-1.5">
-                        {[
-                          { id: null, title: 'Nextdo 默认日历', source: null },
-                          ...calendarTarget.calendars,
-                        ].map((option) => {
-                          const active = (calendarTarget.preferredCalendarId ?? null) === option.id;
-                          return (
-                            <Pressable
-                              key={option.id ?? 'default'}
-                              accessibilityRole="button"
-                              accessibilityState={{ selected: active }}
-                              accessibilityLabel={`写入日历：${option.title}${
-                                option.source === null ? '' : `（${option.source}）`
-                              }`}
-                              onPress={() => void calendarTarget.selectCalendar(option.id)}
-                              className={cn(
-                                'flex-row items-center justify-between gap-2 rounded-xl border px-3 py-2.5',
-                                active
-                                  ? 'border-accent bg-accent/10'
-                                  : 'border-border/60 dark:border-border-dark/60',
-                              )}
-                            >
-                              <View className="flex-1 min-w-0">
-                                <Text
-                                  numberOfLines={1}
-                                  className={cn(
-                                    'font-sans text-xs font-semibold',
-                                    active
-                                      ? 'text-accent dark:text-accent-dark'
-                                      : 'text-ink dark:text-ink-dark',
-                                  )}
-                                >
-                                  {option.title}
-                                </Text>
-                                {option.source === null ? null : (
-                                  <Text className="mt-0.5 font-sans text-[10px] text-muted dark:text-muted-dark">
-                                    {option.source}
-                                  </Text>
-                                )}
-                              </View>
-                              {active ? (
-                                <Ionicons
-                                  name="checkmark"
-                                  size={16}
-                                  color={isDark ? colors.accentDark : colors.accent}
-                                />
-                              ) : null}
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                      <Text className="mt-1 font-sans text-[10px] leading-relaxed text-muted dark:text-muted-dark">
-                        换日历后，已写入旧日历的事件会在下一次同步时清理并重建。
-                      </Text>
-                    </>
-                  )}
-                </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {notificationSettings?.reminderChannel !== undefined &&
+              notificationSettings.reminderChannel !== 'app' &&
+              calendarPermission.permission === 'denied' ? (
+                <Text className="mt-2 font-sans text-[11px] leading-relaxed text-danger dark:text-danger-dark">
+                  日历权限已被拒绝，提醒会退回应用内通知。请允许 Nextdo 访问日历后重新选择。
+                </Text>
+              ) : null}
+            </View>
 
-                {/*
-                  * Issue #100（只读导入）：把系统日历里的定时忙碌事件作为引擎
-                  * 的硬日程约束。默认关闭——读取日历是隐私相关权限，开启时
-                  * 复用同一个授权请求。这里只读，不写回系统日历。
-                  *
-                  * 读取能力与写入能力分开判断（review R1）：macOS 桌面桥
-                  * 只能写、不能读，那里不显示开关，否则开了也没有效果。
-                  */}
-                {calendarPermission.importSupported ? (
-                  <>
-                    <View className="mt-3 flex-row items-center justify-between gap-2 border-t border-border/40 pt-3 dark:border-border-dark/40">
-                      <View className="flex-1 min-w-0 pr-2">
-                        <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
-                          导入系统日历忙碌时间
-                        </Text>
-                        <Text className="mt-0.5 font-sans text-[11px] leading-tight text-muted dark:text-muted-dark">
-                          读取系统日历里的定时事件（跳过全天和「空闲」事件），与外部日程冲突的日历行动不会被推荐。只读，不会修改系统日历。
-                        </Text>
-                      </View>
-                      <View className="shrink-0">
-                        <Switch
-                          accessibilityLabel="导入系统日历忙碌时间"
-                          value={notificationSettings?.calendarImportEnabled ?? false}
-                          onValueChange={(val) => {
-                            if (!val) {
-                              void updateSettings({ calendarImportEnabled: false });
-                              return;
-                            }
-                            void calendarPermission.requestAccess().then((next) => {
-                              if (next === 'granted') {
-                                void updateSettings({ calendarImportEnabled: true });
-                              }
-                            });
-                          }}
-                          trackColor={switchTrackColor}
-                          thumbColor={switchThumbColor}
-                          {...({ activeThumbColor: switchThumbColor } as object)}
-                        />
-                      </View>
-                    </View>
-                    {!notificationSettings?.calendarImportEnabled &&
-                    calendarPermission.permission === 'denied' ? (
-                      <Text className="mt-1.5 font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
-                        未获得日历权限，暂时无法导入。请在系统设置中允许 Nextdo 访问日历后重试。
-                      </Text>
-                    ) : null}
-                  </>
-                ) : (
-                  <View className="mt-3 border-t border-border/40 pt-3 dark:border-border-dark/40">
-                    <Text className="font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
-                      当前平台可以写入系统日历，但暂不支持读取外部日程。
-                    </Text>
-                  </View>
-                )}
-              </>
-            ) : (
-              <View className="flex-row items-start gap-3">
-                <View className="h-8 w-8 rounded-lg bg-surface-container/60 dark:bg-surface-container-dark/60 items-center justify-center shrink-0">
-                  <Ionicons name="calendar-outline" size={16} color={isDark ? colors.mutedDark : colors.muted} />
-                </View>
-                <View className="flex-1 min-w-0">
+            {/* 系统日历写入与读取 */}
+            <View className="border-t border-border/40 pt-3.5 dark:border-border-dark/40">
+              <View className="flex-row items-center justify-between gap-2">
+                <View className="flex-1 min-w-0 pr-2">
                   <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
-                    系统日历同步
+                    写入系统日历
                   </Text>
-                  <Text className="mt-0.5 font-sans text-[11px] leading-tight text-muted dark:text-muted-dark">
-                    当前平台不支持系统日历，仍可使用应用内提醒。
+                  <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
+                    同步定时行动与专注记录到系统日历，关闭后会清理已写事件。
                   </Text>
+                </View>
+                <View className="shrink-0">
+                  <Switch
+                    accessibilityLabel="写入系统日历"
+                    value={notificationSettings?.calendarEnabled ?? false}
+                    onValueChange={(val) => {
+                      if (!val) {
+                        void updateSettings({ calendarEnabled: false });
+                        return;
+                      }
+                      void calendarPermission.requestAccess().then((next) => {
+                        if (next === 'granted') {
+                          void updateSettings({ calendarEnabled: true });
+                          void calendarTarget.refresh();
+                        }
+                      });
+                    }}
+                    trackColor={switchTrackColor}
+                    thumbColor={switchThumbColor}
+                    {...({ activeThumbColor: switchThumbColor } as object)}
+                  />
                 </View>
               </View>
-            )}
-          </View>
-        </Card>
 
-        {/* Section 4: 数据与同步 */}
-        <SectionHeader title="数据与同步" icon="cloud-outline" />
-        <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
+              {!notificationSettings?.calendarEnabled &&
+              calendarPermission.permission === 'denied' ? (
+                <View className="mt-2.5 gap-2">
+                  <Text className="font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
+                    未获得日历权限。请在系统设置中允许 Nextdo 访问日历，然后重新开启。
+                  </Text>
+                  <Button
+                    size="sm"
+                    label="去系统设置开启日历"
+                    variant="secondary"
+                    className="self-start"
+                    onPress={() => void calendarPermission.openSystemSettings()}
+                  />
+                </View>
+              ) : null}
+
+              <View className="mt-3 gap-1.5 border-t border-border/40 pt-3 dark:border-border-dark/40">
+                <Text className="font-sans text-xs font-medium text-ink dark:text-ink-dark">
+                  写入哪个日历
+                </Text>
+
+                {calendarTarget.permission !== 'granted' ? (
+                  <>
+                    <Text className="font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
+                      授权日历访问后，可从已登录的 Google、iCloud 与本地日历中选择写入目标。
+                    </Text>
+                    <Button
+                      size="sm"
+                      label="授权并读取日历列表"
+                      variant="secondary"
+                      className="self-start"
+                      onPress={() => {
+                        void calendarPermission.requestAccess().then((next) => {
+                          if (next === 'granted') void calendarTarget.refresh();
+                        });
+                      }}
+                    />
+                  </>
+                ) : !calendarTarget.loaded ? (
+                  <Text className="font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
+                    正在读取系统日历…
+                  </Text>
+                ) : calendarTarget.calendars.length === 0 ? (
+                  <Text className="font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
+                    系统里没有可写入的日历。请在系统的「日历」应用里添加 Google 或 iCloud 账号后重试。
+                  </Text>
+                ) : (
+                  <>
+                    <Text className="font-sans text-[11px] leading-tight text-muted dark:text-muted-dark">
+                      列表来自系统日历，包含已登录的 Google、iCloud 与本地日历。
+                    </Text>
+                    <View className="mt-1 gap-1.5">
+                      {[
+                        { id: null, title: 'Nextdo 默认日历', source: null },
+                        ...calendarTarget.calendars,
+                      ].map((option) => {
+                        const active = (calendarTarget.preferredCalendarId ?? null) === option.id;
+                        return (
+                          <Pressable
+                            key={option.id ?? 'default'}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            accessibilityLabel={`写入日历：${option.title}${
+                              option.source === null ? '' : `（${option.source}）`
+                            }`}
+                            onPress={() => void calendarTarget.selectCalendar(option.id)}
+                            className={cn(
+                              'flex-row items-center justify-between gap-2 rounded-xl border px-3 py-2.5',
+                              active
+                                ? 'border-accent bg-accent/10'
+                                : 'border-border/60 dark:border-border-dark/60',
+                            )}
+                          >
+                            <View className="flex-1 min-w-0">
+                              <Text
+                                numberOfLines={1}
+                                className={cn(
+                                  'font-sans text-xs font-semibold',
+                                  active
+                                    ? 'text-accent dark:text-accent-dark'
+                                    : 'text-ink dark:text-ink-dark',
+                                )}
+                              >
+                                {option.title}
+                              </Text>
+                              {option.source === null ? null : (
+                                <Text className="mt-0.5 font-sans text-[10px] text-muted dark:text-muted-dark">
+                                  {option.source}
+                                </Text>
+                              )}
+                            </View>
+                            {active ? (
+                              <Ionicons
+                                name="checkmark"
+                                size={16}
+                                color={isDark ? colors.accentDark : colors.accent}
+                              />
+                            ) : null}
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                    <Text className="mt-1 font-sans text-[10px] leading-relaxed text-muted dark:text-muted-dark">
+                      换日历后，已写入旧日历的事件会在下一次同步时清理并重建。
+                    </Text>
+                  </>
+                )}
+              </View>
+
+              {calendarPermission.importSupported ? (
+                <>
+                  <View className="mt-3 flex-row items-center justify-between gap-2 border-t border-border/40 pt-3 dark:border-border-dark/40">
+                    <View className="flex-1 min-w-0 pr-2">
+                      <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
+                        导入系统日历忙碌时间
+                      </Text>
+                      <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
+                        只读读取外部定时事件，避免推荐冲突行动。
+                      </Text>
+                    </View>
+                    <View className="shrink-0">
+                      <Switch
+                        accessibilityLabel="导入系统日历忙碌时间"
+                        value={notificationSettings?.calendarImportEnabled ?? false}
+                        onValueChange={(val) => {
+                          if (!val) {
+                            void updateSettings({ calendarImportEnabled: false });
+                            return;
+                          }
+                          void calendarPermission.requestAccess().then((next) => {
+                            if (next === 'granted') {
+                              void updateSettings({ calendarImportEnabled: true });
+                            }
+                          });
+                        }}
+                        trackColor={switchTrackColor}
+                        thumbColor={switchThumbColor}
+                        {...({ activeThumbColor: switchThumbColor } as object)}
+                      />
+                    </View>
+                  </View>
+                  {!notificationSettings?.calendarImportEnabled &&
+                  calendarPermission.permission === 'denied' ? (
+                    <Text className="mt-1.5 font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
+                      未获得日历权限，暂时无法导入。请在系统设置中允许 Nextdo 访问日历后重试。
+                    </Text>
+                  ) : null}
+                </>
+              ) : (
+                <View className="mt-3 border-t border-border/40 pt-3 dark:border-border-dark/40">
+                  <Text className="font-sans text-[11px] leading-relaxed text-muted dark:text-muted-dark">
+                    当前平台可以写入系统日历，但暂不支持读取外部日程。
+                  </Text>
+                </View>
+              )}
+            </View>
+          </Card>
+        </>
+      ) : null}
+    </View>
+  );
+
+  const syncPanel = (
+    <View className="pb-10">
+      <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
         <View className="flex-row items-center justify-between">
           <View className="flex-row items-center gap-2">
             <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
@@ -1459,10 +1464,29 @@ export default function SettingsScreen() {
               />
             </View>
           </View>
+        ) : !showSyncSetup ? (
+          <View className="gap-3">
+            <Text className="font-sans text-xs leading-5 text-muted dark:text-muted-dark">
+              未连接 — 数据仅保存在本机。开启后可在多端同步待办与偏好。
+            </Text>
+            <Button
+              label="配置云同步"
+              variant="tinted"
+              leading={
+                <Ionicons
+                  name="cloud-upload-outline"
+                  size={15}
+                  color={isDark ? colors.accentDark : colors.accent}
+                />
+              }
+              className="w-full sm:w-auto sm:self-start"
+              onPress={() => setSyncSetupOpen(true)}
+            />
+          </View>
         ) : (
           <View className="gap-3">
-            <Text className="font-sans text-sm text-muted dark:text-muted-dark">
-              未连接 — 数据仅保存在这台设备上。粘贴来自其他设备或服务器的云同步连接串，或填写自建服务器地址开启同步。
+            <Text className="font-sans text-xs leading-5 text-muted dark:text-muted-dark">
+              未连接 — 粘贴来自其他设备的云同步连接串，或填写自建服务器地址开启同步。
             </Text>
 
             {/* Same explainer as the connected state — the unconnected reader
@@ -1480,18 +1504,18 @@ export default function SettingsScreen() {
                   'https://my.feishu.cn/wiki/FDWJwoCHsiBgltk0sW4cKs47nKb?from=from_copylink',
                 );
               }}
-              className="flex-row items-center justify-between rounded-xl border border-border/80 bg-surface-container/40 p-3.5 dark:border-border-dark/80 dark:bg-surface-container-dark/30 active:opacity-85"
+              className="flex-row items-center justify-between rounded-xl border border-border/70 bg-subtle/60 p-3.5 transition-colors hover:bg-subtle active:opacity-85 dark:border-border-dark/70 dark:bg-subtle-dark/70 dark:hover:bg-surface-container-dark/60"
             >
               <View className="flex-row items-center gap-3 flex-1 min-w-0 pr-2">
-                <View className="h-8 w-8 rounded-lg bg-accent/10 dark:bg-accent-dark/15 items-center justify-center shrink-0">
+                <View className="h-8 w-8 rounded-lg bg-accent-soft dark:bg-accent-soft-dark items-center justify-center shrink-0">
                   <Ionicons name="book-outline" size={16} color={isDark ? colors.accentDark : colors.accent} />
                 </View>
                 <View className="flex-1 min-w-0">
                   <Text className="font-sans text-xs font-semibold text-ink dark:text-ink-dark">
-                    📖 查看 3 分钟零成本多端云同步教程 (飞书文档·纯网页) →
+                    查看 3 分钟零成本多端云同步教程（飞书文档 · 纯网页）
                   </Text>
                   <Text className="mt-0.5 font-sans text-[11px] text-muted dark:text-muted-dark leading-tight">
-                    无需自备服务器，全流程在网页中点选即可搭建专属同步服务
+                    无需自备服务器，全流程在网页中点选即可搭建专属同步服务。
                   </Text>
                 </View>
               </View>
@@ -1499,7 +1523,7 @@ export default function SettingsScreen() {
             </Pressable>
 
             {/* 同步方式选择器 */}
-            <View className="flex-row gap-2">
+            <View className="flex-row items-center gap-1 rounded-xl border border-border/60 bg-subtle p-1 dark:border-border-dark/60 dark:bg-subtle-dark">
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="模式：连接串配对"
@@ -1509,10 +1533,10 @@ export default function SettingsScreen() {
                   clearError();
                 }}
                 className={cn(
-                  'flex-1 flex-row items-center justify-center gap-1.5 rounded-lg border py-2.5 active:opacity-80',
+                  'h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-lg px-2 transition-colors',
                   syncMode === 'pair'
-                    ? 'border-accent bg-accent/15 dark:border-accent-dark dark:bg-accent-dark/20'
-                    : 'border-border/80 bg-surface dark:border-border-dark dark:bg-surface-dark',
+                    ? 'bg-surface shadow-xs dark:bg-surface-container-dark'
+                    : 'hover:bg-surface/60 active:bg-surface/80 dark:hover:bg-surface-dark/70',
                 )}
               >
                 <Ionicons
@@ -1530,10 +1554,10 @@ export default function SettingsScreen() {
                 />
                 <Text
                   className={cn(
-                    'font-sans text-xs font-semibold',
+                    'font-sans text-xs',
                     syncMode === 'pair'
-                      ? 'text-accent dark:text-accent-dark'
-                      : 'text-ink dark:text-ink-dark',
+                      ? 'font-semibold text-accent dark:text-accent-dark'
+                      : 'font-medium text-muted dark:text-muted-dark',
                   )}
                 >
                   连接串配对
@@ -1548,23 +1572,31 @@ export default function SettingsScreen() {
                   clearError();
                 }}
                 className={cn(
-                  'flex-1 flex-row items-center justify-center gap-1.5 rounded-lg border py-2.5 active:opacity-80',
+                  'h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-lg px-2 transition-colors',
                   syncMode === 'self_host'
-                    ? 'border-accent bg-accent/15 dark:border-accent-dark dark:bg-accent-dark/20'
-                    : 'border-border/80 bg-surface dark:border-border-dark dark:bg-surface-dark',
+                    ? 'bg-surface shadow-xs dark:bg-surface-container-dark'
+                    : 'hover:bg-surface/60 active:bg-surface/80 dark:hover:bg-surface-dark/70',
                 )}
               >
                 <Ionicons
                   name="server-outline"
                   size={14}
-                  color={syncMode === 'self_host' ? '#c85a17' : '#716b64'}
+                  color={
+                    syncMode === 'self_host'
+                      ? isDark
+                        ? colors.accentDark
+                        : colors.accent
+                      : isDark
+                        ? colors.mutedDark
+                        : colors.muted
+                  }
                 />
                 <Text
                   className={cn(
-                    'font-sans text-xs font-semibold',
+                    'font-sans text-xs',
                     syncMode === 'self_host'
-                      ? 'text-accent dark:text-accent-dark'
-                      : 'text-ink dark:text-ink-dark',
+                      ? 'font-semibold text-accent dark:text-accent-dark'
+                      : 'font-medium text-muted dark:text-muted-dark',
                   )}
                 >
                   自建服务器
@@ -1598,9 +1630,17 @@ export default function SettingsScreen() {
               </View>
             ) : (
               <View className="gap-2">
-                <Text className="font-sans text-xs font-medium text-accent dark:text-accent-dark">
-                  💡 首台免密绑定：只需输入自建服务器地址，连接后自动生成密钥完成绑定，无需寻找 Token。
-                </Text>
+                <View className="flex-row items-start gap-1.5">
+                  <Ionicons
+                    name="bulb-outline"
+                    size={14}
+                    color={isDark ? colors.accentDark : colors.accent}
+                    style={{ marginTop: 1 }}
+                  />
+                  <Text className="flex-1 font-sans text-xs font-medium text-accent dark:text-accent-dark">
+                    首台免密绑定：只需输入自建服务器地址，连接后自动生成密钥完成绑定，无需寻找 Token。
+                  </Text>
+                </View>
                 <TextInput
                   className={INPUT_CLASS}
                   placeholder={SERVER_ADDRESS_PLACEHOLDER}
@@ -1625,11 +1665,18 @@ export default function SettingsScreen() {
               onPress={() => {
                 setShowTokenGuide((prev) => !prev);
               }}
-              className="flex-row items-center justify-between rounded-lg border border-border/60 bg-surface/50 p-2.5 dark:border-border-dark/60 dark:bg-surface-dark/50"
+              className="flex-row items-center justify-between rounded-lg border border-border/60 bg-subtle/50 p-2.5 transition-colors hover:bg-subtle dark:border-border-dark/60 dark:bg-subtle-dark/60 dark:hover:bg-surface-container-dark/60"
             >
-              <Text className="font-sans text-xs font-medium text-ink dark:text-ink-dark">
-                💡 什么是连接串？去哪里找？
-              </Text>
+              <View className="flex-row items-center gap-1.5">
+                <Ionicons
+                  name="help-circle-outline"
+                  size={15}
+                  color={isDark ? colors.mutedDark : colors.muted}
+                />
+                <Text className="font-sans text-xs font-medium text-ink dark:text-ink-dark">
+                  什么是连接串？去哪里找？
+                </Text>
+              </View>
               <Text className="font-sans text-xs text-muted dark:text-muted-dark">
                 {showTokenGuide ? '收起 ▴' : '查看说明 ▾'}
               </Text>
@@ -1758,28 +1805,36 @@ export default function SettingsScreen() {
                 {error}
               </Text>
             ) : null}
-            <Button
-              label={submitting ? '连接中…' : '连接'}
-              disabled={!canSubmit}
-              onPress={() => {
-                void handleSubmit();
-              }}
-            />
+            <View className="flex-row flex-wrap items-center gap-2">
+              <Button
+                label={submitting ? '连接中…' : '连接'}
+                disabled={!canSubmit}
+                className="flex-1 sm:flex-none sm:min-w-[140px]"
+                onPress={() => {
+                  void handleSubmit();
+                }}
+              />
+              {storedConfig === null && error === null ? (
+                <Button
+                  label="收起"
+                  variant="quiet"
+                  onPress={() => setSyncSetupOpen(false)}
+                />
+              ) : null}
+            </View>
           </View>
         )}
-      </Card>
 
-        {/* Section 4: 数据管理 — 回收站（issue #89） */}
-        <SectionHeader title="数据管理" icon="trash-outline" />
-        <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
+        {/* 回收站集成入数据与同步卡片单元格 */}
+        <View className="border-t border-border/40 pt-3 dark:border-border-dark/40">
           <Pressable
             accessibilityRole="link"
             accessibilityLabel="打开回收站"
             onPress={() => router.push('/trash')}
-            className="flex-row items-center justify-between rounded-xl border border-border/80 bg-surface-container/40 p-3.5 active:opacity-85 dark:border-border-dark/80 dark:bg-surface-container-dark/30"
+            className="-mx-2 flex-row items-center justify-between rounded-xl px-2 py-2 transition-colors hover:bg-subtle/70 active:opacity-85 dark:hover:bg-surface-container-dark/50"
           >
             <View className="flex-1 min-w-0 flex-row items-center gap-3 pr-2">
-              <View className="h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/10 dark:bg-accent-dark/15">
+              <View className="h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft dark:bg-accent-soft-dark">
                 <Ionicons name="trash-outline" size={16} color={isDark ? colors.accentDark : colors.accent} />
               </View>
               <View className="flex-1 min-w-0">
@@ -1793,68 +1848,105 @@ export default function SettingsScreen() {
             </View>
             <Ionicons name="chevron-forward" size={14} color={isDark ? colors.mutedDark : colors.muted} />
           </Pressable>
-        </Card>
+        </View>
+      </Card>
+    </View>
+  );
 
-        {/* Section 5: 关于与更新 */}
-        <SectionHeader title="关于与更新" icon="information-circle-outline" />
-        <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel="打开诊断与反馈"
-            onPress={() => router.push('/diagnostics')}
-            className="flex-row items-center justify-between rounded-xl border border-border/80 bg-surface-container/40 p-3.5 active:opacity-85 dark:border-border-dark/80 dark:bg-surface-container-dark/30"
-          >
-            <View className="flex-1 min-w-0 flex-row items-center gap-3 pr-2">
-              <View className="h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/10 dark:bg-accent-dark/15">
-                <Ionicons name="bug-outline" size={16} color={isDark ? colors.accentDark : colors.accent} />
-              </View>
-              <View className="flex-1 min-w-0">
-                <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
-                  诊断与反馈
-                </Text>
-                <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
-                  查看本机日志，复制诊断报告并反馈问题。
-                </Text>
-              </View>
+  const aboutPanel = (
+    <View className="pb-10">
+      <Card variant="outlined" className="gap-4 p-4 shadow-2xs md:p-5">
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="打开诊断与反馈"
+          onPress={() => router.push('/diagnostics')}
+          className="-mx-2 flex-row items-center justify-between rounded-xl px-2 py-2 transition-colors hover:bg-subtle/70 active:opacity-85 dark:hover:bg-surface-container-dark/50"
+        >
+          <View className="flex-1 min-w-0 flex-row items-center gap-3 pr-2">
+            <View className="h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft dark:bg-accent-soft-dark">
+              <Ionicons name="bug-outline" size={16} color={isDark ? colors.accentDark : colors.accent} />
             </View>
-            <Ionicons name="chevron-forward" size={14} color={isDark ? colors.mutedDark : colors.muted} />
-          </Pressable>
-
-          <View className="flex-row items-center justify-between">
-            <View className="flex-row items-center gap-2.5">
-              <View className="h-8 w-8 rounded-lg bg-surface-container/60 dark:bg-surface-container-dark/60 items-center justify-center shrink-0">
-                <Ionicons name="sparkles-outline" size={16} color={isDark ? '#9b948a' : '#716b64'} />
-              </View>
-              <View>
-                <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
-                  应用更新
-                </Text>
-                <Text className="font-sans text-xs text-muted dark:text-muted-dark">
-                  当前版本 {update.currentVersion === '' ? '未知' : update.currentVersion}
-                </Text>
-              </View>
+            <View className="flex-1 min-w-0">
+              <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
+                诊断与反馈
+              </Text>
+              <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
+                查看本机日志并导出诊断报告。
+              </Text>
             </View>
           </View>
-          {/* 自动检查更新开关 */}
-          <View className="flex-row items-center justify-between py-1 border-t border-border/40 dark:border-border-dark/40 pt-2">
-            <View className="gap-0.5 flex-1 min-w-0 pr-3">
-              <Text className="font-sans text-xs font-semibold text-ink dark:text-ink-dark">
-                自动检查更新
+          <Ionicons name="chevron-forward" size={14} color={isDark ? colors.mutedDark : colors.muted} />
+        </Pressable>
+
+        <View className="flex-row items-center justify-between border-t border-border/40 pt-3.5 dark:border-border-dark/40">
+          <View className="flex-row items-center gap-2.5">
+            <View className="h-8 w-8 rounded-lg bg-surface-container/60 dark:bg-surface-container-dark/60 items-center justify-center shrink-0">
+              <Ionicons name="sparkles-outline" size={16} color={isDark ? colors.mutedDark : colors.muted} />
+            </View>
+            <View>
+              <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
+                应用更新
               </Text>
-              <Text className="font-sans text-[11px] text-muted dark:text-muted-dark leading-tight">
-                开启后应用启动时及运行期间定时检测新版本，发现更新会展示更新说明供您确认
+              <Text className="font-sans text-xs text-muted dark:text-muted-dark">
+                当前版本 {update.currentVersion === '' ? '未知' : update.currentVersion}
+              </Text>
+            </View>
+          </View>
+        </View>
+        {/* 自动检查更新开关 */}
+        <View className="flex-row items-center justify-between border-t border-border/40 pt-3 dark:border-border-dark/40">
+          <View className="gap-0.5 flex-1 min-w-0 pr-3">
+            <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
+              自动检查更新
+            </Text>
+            <Text className="font-sans text-xs text-muted dark:text-muted-dark leading-tight">
+              启动与运行期间定时检查新版本。
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel="自动检查更新"
+            accessibilityState={{ checked: update.autoCheckEnabled }}
+            onPress={() => {
+              void update.setAutoCheckEnabled(!update.autoCheckEnabled);
+            }}
+            className={cn(
+              'h-6 w-11 rounded-full p-0.5 justify-center shrink-0',
+              update.autoCheckEnabled
+                ? 'bg-accent dark:bg-accent-dark'
+                : 'bg-surface-container dark:bg-surface-container-dark',
+            )}
+          >
+            <View
+              className={cn(
+                'h-5 w-5 rounded-full bg-white shadow-sm',
+                update.autoCheckEnabled ? 'self-end' : 'self-start',
+              )}
+            />
+          </Pressable>
+        </View>
+
+        {/* 自动下载更新开关（仅能应用内安装的桌面端 / 安卓版有意义） */}
+        {update.isDesktop || update.canInstallInApp ? (
+          <View className="flex-row items-center justify-between border-t border-border/40 pt-3 dark:border-border-dark/40">
+            <View className="gap-0.5 flex-1 min-w-0 pr-3">
+              <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
+                自动下载更新
+              </Text>
+              <Text className="font-sans text-xs text-muted dark:text-muted-dark leading-tight">
+                发现新版本后自动下载，供你一键安装重启。
               </Text>
             </View>
             <Pressable
               accessibilityRole="switch"
-              accessibilityLabel="自动检查更新"
-              accessibilityState={{ checked: update.autoCheckEnabled }}
+              accessibilityLabel="自动下载更新"
+              accessibilityState={{ checked: update.autoDownloadEnabled }}
               onPress={() => {
-                void update.setAutoCheckEnabled(!update.autoCheckEnabled);
+                void update.setAutoDownloadEnabled(!update.autoDownloadEnabled);
               }}
               className={cn(
                 'h-6 w-11 rounded-full p-0.5 justify-center shrink-0',
-                update.autoCheckEnabled
+                update.autoDownloadEnabled
                   ? 'bg-accent dark:bg-accent-dark'
                   : 'bg-surface-container dark:bg-surface-container-dark',
               )}
@@ -1862,56 +1954,157 @@ export default function SettingsScreen() {
               <View
                 className={cn(
                   'h-5 w-5 rounded-full bg-white shadow-sm',
-                  update.autoCheckEnabled ? 'self-end' : 'self-start',
+                  update.autoDownloadEnabled ? 'self-end' : 'self-start',
                 )}
               />
             </Pressable>
           </View>
+        ) : null}
 
-          {/* 自动下载更新开关（仅能应用内安装的桌面端 / 安卓版有意义） */}
-          {update.isDesktop || update.canInstallInApp ? (
-            <View className="flex-row items-center justify-between py-1 border-t border-border/40 dark:border-border-dark/40 pt-2">
-              <View className="gap-0.5 flex-1 min-w-0 pr-3">
-                <Text className="font-sans text-xs font-semibold text-ink dark:text-ink-dark">
-                  自动下载更新
-                </Text>
-                <Text className="font-sans text-[11px] text-muted dark:text-muted-dark leading-tight">
-                  发现新版本后自动在后台下载安装包，下载完成后一键安装并重启
-                </Text>
+        <Button
+          label={updatePrompt.checking ? '检查中…' : '检查更新'}
+          disabled={updatePrompt.checking}
+          className="w-full sm:w-auto sm:min-w-[140px] sm:self-start"
+          onPress={updatePrompt.checkForUpdates}
+        />
+      </Card>
+    </View>
+  );
+
+  const activePanel =
+    activeSection === 'general'
+      ? generalPanel
+      : activeSection === 'notifications'
+        ? notificationsPanel
+        : activeSection === 'sync'
+          ? syncPanel
+          : aboutPanel;
+
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      className="flex-1 bg-canvas dark:bg-canvas-dark"
+    >
+      {isDesktop ? (
+        <View style={{ paddingTop: topPadding }} className="flex-1 px-8">
+          <View className="mx-auto w-full max-w-6xl flex-1">
+            <ScreenHeader title="设置" subtitle="设备与云同步。" />
+            <View className="flex-1 flex-row gap-8">
+              <View className="w-48 shrink-0 gap-1 pt-0.5">
+                {SETTINGS_SECTIONS.map((section) => {
+                  const active = activeSection === section.id;
+                  const showSyncDot =
+                    section.id === 'sync' && (state === 'connected' || syncHasIssue);
+                  return (
+                    <Pressable
+                      key={section.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={section.title}
+                      accessibilityState={{ selected: active }}
+                      onPress={() => selectSection(section.id)}
+                      className={cn(
+                        'h-9 flex-row items-center gap-2.5 rounded-xl px-3 transition-colors',
+                        active
+                          ? 'bg-accent-soft dark:bg-accent-soft-dark'
+                          : 'hover:bg-subtle dark:hover:bg-surface-container-dark/60',
+                      )}
+                    >
+                      <Ionicons
+                        name={section.icon}
+                        size={15}
+                        color={
+                          active
+                            ? isDark
+                              ? colors.accentDark
+                              : colors.accent
+                            : isDark
+                              ? colors.mutedDark
+                              : colors.muted
+                        }
+                      />
+                      <Text
+                        className={cn(
+                          'flex-1 font-sans text-[13px]',
+                          active
+                            ? 'font-semibold text-accent dark:text-accent-dark'
+                            : 'font-medium text-muted dark:text-muted-dark',
+                        )}
+                      >
+                        {section.title}
+                      </Text>
+                      {showSyncDot ? (
+                        <View
+                          className={cn(
+                            'h-1.5 w-1.5 rounded-full',
+                            syncHasIssue
+                              ? 'bg-danger dark:bg-danger-dark'
+                              : 'bg-accent dark:bg-accent-dark',
+                          )}
+                        />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
               </View>
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityLabel="自动下载更新"
-                accessibilityState={{ checked: update.autoDownloadEnabled }}
-                onPress={() => {
-                  void update.setAutoDownloadEnabled(!update.autoDownloadEnabled);
-                }}
-                className={cn(
-                  'h-6 w-11 rounded-full p-0.5 justify-center shrink-0',
-                  update.autoDownloadEnabled
-                    ? 'bg-accent dark:bg-accent-dark'
-                    : 'bg-surface-container dark:bg-surface-container-dark',
-                )}
+              <ScrollView
+                ref={scrollViewRef}
+                className="flex-1"
+                contentContainerStyle={{ paddingBottom: 40 }}
+                keyboardShouldPersistTaps="handled"
               >
-                <View
-                  className={cn(
-                    'h-5 w-5 rounded-full bg-white shadow-sm',
-                    update.autoDownloadEnabled ? 'self-end' : 'self-start',
-                  )}
-                />
-              </Pressable>
+                <View className="w-full max-w-2xl">{activePanel}</View>
+              </ScrollView>
             </View>
-          ) : null}
-
-          <Button
-            label={updatePrompt.checking ? '检查中…' : '检查更新'}
-            disabled={updatePrompt.checking}
-            onPress={updatePrompt.checkForUpdates}
-          />
-        </Card>
+          </View>
         </View>
-      </ScrollView>
-          {openHabitTimePicker && habitReminderOptions ? (
+      ) : (
+        <View style={{ paddingTop: topPadding }} className="flex-1 px-4">
+          <View className="mx-auto w-full max-w-6xl flex-1">
+            <ScreenHeader title="设置" subtitle="设备与云同步。" className="mb-3" />
+            <View className="mb-4 flex-row items-center gap-1 rounded-xl border border-border/60 bg-subtle p-1 dark:border-border-dark/60 dark:bg-subtle-dark">
+              {SETTINGS_SECTIONS.map((section) => {
+                const active = activeSection === section.id;
+                return (
+                  <Pressable
+                    key={section.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={section.title}
+                    accessibilityState={{ selected: active }}
+                    onPress={() => selectSection(section.id)}
+                    className={cn(
+                      'h-8 flex-1 items-center justify-center rounded-lg px-1 transition-colors',
+                      active
+                        ? 'bg-surface shadow-xs dark:bg-surface-container-dark'
+                        : 'hover:bg-surface/60 active:bg-surface/80 dark:hover:bg-surface-dark/70',
+                    )}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      className={cn(
+                        'font-sans text-xs',
+                        active
+                          ? 'font-semibold text-accent dark:text-accent-dark'
+                          : 'font-medium text-muted dark:text-muted-dark',
+                      )}
+                    >
+                      {section.title}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <ScrollView
+              ref={scrollViewRef}
+              className="flex-1"
+              contentContainerStyle={{ paddingBottom: 40 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              {activePanel}
+            </ScrollView>
+          </View>
+        </View>
+      )}
+      {openHabitTimePicker && habitReminderOptions ? (
         <DateTimePicker
           mode="time"
           title="选择全天习惯提醒时刻"

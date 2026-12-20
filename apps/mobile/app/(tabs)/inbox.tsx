@@ -66,7 +66,7 @@ const LIST_LINK_CHIP =
 function RowSeparator() {
   return (
     <View className="border-x border-border/70 bg-surface dark:border-border-dark/70 dark:bg-surface-dark">
-      <View className="ml-9 mr-4 h-px bg-border/60 dark:bg-border-dark/60" />
+      <View className="ml-9 mr-4 h-px bg-border/80 dark:bg-border-dark/70" />
     </View>
   );
 }
@@ -190,7 +190,7 @@ function GtdTipCard({ defaultExpanded = false }: { defaultExpanded?: boolean }) 
   const [open, setOpen] = useState(defaultExpanded);
   const { isDark } = useAppTheme();
   return (
-    <Card variant="subtle" className="mt-4 p-3.5">
+    <View className="mt-4 rounded-xl border border-border/50 bg-subtle/50 px-3.5 py-2.5 dark:border-border-dark/50 dark:bg-subtle-dark/60">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="展开或收起GTD澄清心法"
@@ -199,18 +199,18 @@ function GtdTipCard({ defaultExpanded = false }: { defaultExpanded?: boolean }) 
       >
         <View className="flex-row items-center gap-1.5">
           <Ionicons name="bulb-outline" size={14} color={isDark ? colors.accentDark : colors.accent} />
-          <Text className="font-sans text-xs font-semibold text-muted dark:text-muted-dark">
+          <Text className="font-sans text-xs font-medium text-muted dark:text-muted-dark">
             GTD 澄清心法
           </Text>
         </View>
         <View className="flex-row items-center gap-1">
-          <Text className="font-sans text-[11px] text-muted/70 dark:text-muted-dark/70">
+          <Text className="font-sans text-[11px] text-faint dark:text-faint-dark">
             {open ? '收起' : '展开提示'}
           </Text>
           <Ionicons
             name={open ? 'chevron-up' : 'chevron-down'}
             size={12}
-            color={isDark ? colors.mutedDark : colors.muted}
+            color={isDark ? colors.faintDark : colors.faint}
           />
         </View>
       </Pressable>
@@ -219,7 +219,7 @@ function GtdTipCard({ defaultExpanded = false }: { defaultExpanded?: boolean }) 
           收件箱不是待办清单，它是大脑的缓冲区。两分钟内能完成的事立即去做，复杂的转化为项目与下一步。
         </Text>
       ) : null}
-    </Card>
+    </View>
   );
 }
 export default function InboxScreen() {
@@ -324,33 +324,37 @@ export default function InboxScreen() {
             />
           </View>
         ) : null}
-        <View className="flex-row items-center gap-2 border-t border-border/60 bg-subtle/60 px-4 py-2.5 dark:border-border-dark/60 dark:bg-subtle-dark/60">
-          <Ionicons
-            name="sparkles-outline"
-            size={13}
-            color={isDark ? colors.faintDark : colors.faint}
-          />
-          <Text
-            numberOfLines={2}
-            className="flex-1 font-sans text-xs text-muted dark:text-muted-dark"
-          >
-            支持自然输入，待会儿逐个澄清
-          </Text>
-          <Button
-            label="记录并澄清"
-            variant="secondary"
-            size="sm"
-            onPress={() => void capture('clarify')}
-            disabled={draft.trim() === '' || saving}
-          />
-          <Button
-            label="记录"
-            variant="primary"
-            size="sm"
-            className="px-4"
-            onPress={() => void capture('save')}
-            disabled={draft.trim() === '' || saving}
-          />
+        <View className="flex-col gap-2.5 border-t border-border/60 bg-subtle/60 px-4 py-2.5 dark:border-border-dark/60 dark:bg-subtle-dark/60 sm:flex-row sm:items-center sm:gap-2">
+          <View className="flex-1 flex-row items-center gap-1.5">
+            <Ionicons
+              name="sparkles-outline"
+              size={13}
+              color={isDark ? colors.faintDark : colors.faint}
+            />
+            <Text
+              numberOfLines={1}
+              className="flex-1 font-sans text-xs text-muted dark:text-muted-dark"
+            >
+              支持自然输入，待会儿逐个澄清
+            </Text>
+          </View>
+          <View className="flex-row items-center justify-end gap-2">
+            <Button
+              label="记录并澄清"
+              variant="secondary"
+              size="sm"
+              onPress={() => void capture('clarify')}
+              disabled={draft.trim() === '' || saving}
+            />
+            <Button
+              label="记录"
+              variant="primary"
+              size="sm"
+              className="px-4"
+              onPress={() => void capture('save')}
+              disabled={draft.trim() === '' || saving}
+            />
+          </View>
         </View>
       </Card>
 

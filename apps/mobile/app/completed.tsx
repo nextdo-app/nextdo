@@ -18,7 +18,7 @@
  */
 import { useState } from 'react';
 import { FlatList, Text, TextInput, View } from 'react-native';
-import { Button, Card, EmptyState, Tag } from '@nextdo/ui';
+import { Button, EmptyState, Tag } from '@nextdo/ui';
 import type { CompletedAction } from '@nextdo/db';
 import { useCompletedActions } from '@/hooks/use-completed-actions';
 import { useReopenAction } from '@/hooks/use-reopen-action';
@@ -27,6 +27,7 @@ import { errorMessage } from '@/lib/error-messages';
 import { formatLocalDateTime } from '@/lib/format';
 import { KIND_LABELS } from '@/lib/kind-labels';
 import { goBack } from '@/lib/go-back';
+import { groupedRowClass } from '@/lib/grouped-row';
 import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 import { FormField } from '@/components/form-field';
 
@@ -34,43 +35,44 @@ import { FormField } from '@/components/form-field';
 function CompletedRow({
   entry,
   projectName,
+  index,
+  count,
   onRestore,
 }: {
   entry: CompletedAction;
   projectName: string | undefined;
+  index: number;
+  count: number;
   onRestore: () => void;
 }) {
   return (
-    <Card variant="outlined" className="gap-2 p-3.5">
-      <View className="flex-row items-start gap-2">
-        <View className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-accent/70 dark:bg-accent-dark/70" />
-        <Text className="flex-1 font-sans text-base font-medium text-ink dark:text-ink-dark">
-          {entry.title}
-        </Text>
-      </View>
-      <View className="flex-row flex-wrap items-center gap-1.5">
-        <Tag label={KIND_LABELS[entry.kind]} />
-        {projectName !== undefined ? <Tag label={projectName} /> : null}
-        {entry.estMinutes > 0 ? (
-          <Text className="font-sans text-xs text-muted dark:text-muted-dark">
-            预计 {entry.estMinutes} 分钟
+    <View className={groupedRowClass(index, count, 'gap-2.5 md:flex-row md:items-center md:gap-4')}>
+      <View className="min-w-0 flex-1 flex-row items-start gap-3">
+        <View className="mt-[7px] h-2 w-2 shrink-0 rounded-full bg-accent/70 dark:bg-accent-dark/70" />
+        <View className="min-w-0 flex-1 gap-1.5">
+          <Text className="font-sans text-[15px] font-medium leading-snug text-ink dark:text-ink-dark">
+            {entry.title}
           </Text>
-        ) : null}
-      </View>
-      <View className="flex-row items-center justify-between gap-2 mt-1">
-        <Text className="flex-1 font-sans text-xs text-muted dark:text-muted-dark">
-          {entry.completedAt === null ? '完成时间未知' : `完成于 ${formatLocalDateTime(entry.completedAt)}`}
-        </Text>
-        <View className="shrink-0">
-          <Button
-            size="sm"
-            label="恢复为未完成"
-            variant="secondary"
-            onPress={onRestore}
-          />
+          <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+            <Tag label={KIND_LABELS[entry.kind]} />
+            {projectName !== undefined ? <Tag label={projectName} /> : null}
+            {entry.estMinutes > 0 ? (
+              <Text className="font-sans text-xs text-muted dark:text-muted-dark">
+                预计 {entry.estMinutes} 分钟
+              </Text>
+            ) : null}
+            <Text className="font-sans text-xs text-muted dark:text-muted-dark">
+              {entry.completedAt === null ? '完成时间未知' : `完成于 ${formatLocalDateTime(entry.completedAt)}`}
+            </Text>
+          </View>
         </View>
       </View>
-    </Card>
+      {/* Phones: the action sits under the text, aligned past the dot (the
+          inbox row layout); md+: on the right of the same row. */}
+      <View className="flex-row pl-5 md:pl-0">
+        <Button size="sm" label="恢复为未完成" variant="secondary" onPress={onRestore} />
+      </View>
+    </View>
   );
 }
 
@@ -151,11 +153,13 @@ export default function CompletedScreen() {
             data={rows}
             keyExtractor={(item) => `${item.kind}:${item.id}`}
             keyboardShouldPersistTaps="handled"
-            contentContainerClassName="gap-2.5 pb-8"
-            renderItem={({ item }) => (
+            contentContainerClassName="pb-8"
+            renderItem={({ item, index }) => (
               <CompletedRow
                 entry={item}
                 projectName={item.projectId === null ? undefined : projectTitles[item.projectId]}
+                index={index}
+                count={rows.length}
                 onRestore={() => {
                   void reopen({ actionKind: item.kind, actionId: item.id });
                 }}
