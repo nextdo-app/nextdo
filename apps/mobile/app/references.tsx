@@ -250,12 +250,14 @@ export default function ReferencesScreen() {
           <Button label="← 现在" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/now')} />
         </View>
 
-        <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">
+        <Text
+          accessibilityRole="header"
+          className="font-display text-[28px] font-bold leading-9 tracking-tight text-ink dark:text-ink-dark"
+        >
           资料库
         </Text>
-        <Text className="mt-1 font-sans text-sm text-muted dark:text-muted-dark">
-          外部资料与链接。澄清时选择「资料（留个参考）」的内容会出现在这里，可以搜索、编辑或删除。
-          关闭资料库只会隐藏入口，已有资料保留。
+        <Text className="mt-1 font-sans text-sm leading-5 text-muted dark:text-muted-dark">
+          外部资料与链接。澄清时选择「资料（留个参考）」的内容会出现在这里，可以搜索、编辑或删除。关闭资料库只会隐藏入口，已有资料保留。
         </Text>
 
         <TextInput

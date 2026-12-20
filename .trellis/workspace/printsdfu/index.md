@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 103
-- **Last Active**: 2026-12-04
+- **Total Sessions**: 106
+- **Last Active**: 2026-12-19
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~934 | Active |
+| `journal-2.md` | ~1001 | Active |
 | `journal-1.md` | ~1990 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,9 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 106 | 2026-12-19 | 本地发布文件保留范围 | - | `main` |
+| 105 | 2026-12-19 | 统一 Nextdo 发布版本 | `71c548a` | `main` |
+| 104 | 2026-12-04 | 二级页面 UI 优化：习惯打卡格、周回顾分段控件、分组列表、等待表单折叠 | - | `main` |
 | 103 | 2026-12-04 | UI 优化：项目卡片、项目详情、澄清时长、今日回顾与设置通知排版 | - | `main` |
 | 102 | 2026-12-04 | 主页面逻辑修复：Now 原地速记、表单失败保留输入、收件箱命名统一 | - | `main` |
 | 101 | 2026-11-30 | 主 Tab 页面内容宽度统一 | - | `main` |

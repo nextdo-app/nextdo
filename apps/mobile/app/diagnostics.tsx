@@ -166,12 +166,14 @@ export default function DiagnosticsScreen() {
           <Button label="← 设置" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/settings')} />
         </View>
 
-        <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">
+        <Text
+          accessibilityRole="header"
+          className="font-display text-[28px] font-bold leading-9 tracking-tight text-ink dark:text-ink-dark"
+        >
           诊断与反馈
         </Text>
-        <Text className="mt-1 font-sans text-sm text-muted dark:text-muted-dark">
-          遇到问题时，先复制诊断报告，再打开 GitHub Issue 粘贴。日志只保存在这台设备上，
-          不会自动上传；记录的是应用事件和技术错误，不包含任务标题、备注或项目名称。
+        <Text className="mt-1 font-sans text-sm leading-5 text-muted dark:text-muted-dark">
+          遇到问题时，先复制诊断报告，再打开 GitHub Issue 粘贴。日志只保存在这台设备上，不会自动上传；记录的是应用事件和技术错误，不包含任务标题、备注或项目名称。
         </Text>
 
         <Card variant="outlined" className="mt-4 gap-2 p-4">
@@ -245,8 +247,7 @@ export default function DiagnosticsScreen() {
         </Card>
 
         <Text className="mt-3 font-sans text-xs leading-relaxed text-muted dark:text-muted-dark">
-          说明：应用层面的错误会记录在这里。系统级崩溃（例如 Android 进程被直接终止）可能
-          抓不到堆栈；如果应用闪退后这里没有新增记录，请再用电脑抓取系统日志。
+          说明：应用层面的错误会记录在这里。系统级崩溃（例如 Android 进程被直接终止）可能抓不到堆栈；如果应用闪退后这里没有新增记录，请再用电脑抓取系统日志。
         </Text>
       </View>
     </ScrollView>

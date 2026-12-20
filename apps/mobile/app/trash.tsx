@@ -15,12 +15,13 @@
  * restoring one does not undo the conversion.
  */
 import { FlatList, Text, View } from 'react-native';
-import { Button, Card, EmptyState, Tag } from '@nextdo/ui';
+import { Button, EmptyState, Tag } from '@nextdo/ui';
 import type { TrashKind, TrashedItem } from '@nextdo/db';
 import { trashKey, useTrashedItems } from '@/hooks/use-trashed-items';
 import { errorMessage } from '@/lib/error-messages';
 import { formatLocalDateTime } from '@/lib/format';
 import { goBack } from '@/lib/go-back';
+import { groupedRowClass } from '@/lib/grouped-row';
 import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 
 const TRASH_KIND_LABELS: Record<TrashKind, string> = {
@@ -39,49 +40,51 @@ const TRASH_KIND_LABELS: Record<TrashKind, string> = {
 function TrashRow({
   entry,
   restoring,
+  index,
+  count,
   onRestore,
 }: {
   entry: TrashedItem;
   restoring: boolean;
+  index: number;
+  count: number;
   onRestore: () => void;
 }) {
   return (
-    <Card variant="outlined" className="gap-2 p-3.5">
-      <View className="flex-row items-start gap-2">
-        <View className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-muted/60 dark:bg-muted-dark/60" />
-        <Text className="flex-1 font-sans text-base font-medium text-ink dark:text-ink-dark">
+    <View className={groupedRowClass(index, count, 'flex-row items-start gap-3')}>
+      <View className="mt-[7px] h-2 w-2 shrink-0 rounded-full bg-muted/60 dark:bg-muted-dark/60" />
+      <View className="min-w-0 flex-1 gap-1.5">
+        <Text className="font-sans text-[15px] font-medium leading-snug text-ink dark:text-ink-dark">
           {entry.title}
         </Text>
-      </View>
-      <View className="flex-row flex-wrap items-center gap-1.5">
-        <Tag label={TRASH_KIND_LABELS[entry.kind]} />
-        {entry.detail !== null ? (
-          <Text
-            numberOfLines={1}
-            className="flex-1 font-sans text-xs text-muted dark:text-muted-dark"
-          >
-            {entry.detail}
+        <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+          <Tag label={TRASH_KIND_LABELS[entry.kind]} />
+          {entry.detail !== null ? (
+            <Text
+              numberOfLines={1}
+              className="shrink font-sans text-xs text-muted dark:text-muted-dark"
+            >
+              {entry.detail}
+            </Text>
+          ) : null}
+          <Text className="font-sans text-xs text-muted dark:text-muted-dark">
+            {entry.deletedAt === ''
+              ? '删除时间未知'
+              : `删除于 ${formatLocalDateTime(entry.deletedAt)}`}
           </Text>
-        ) : null}
-      </View>
-      <View className="mt-1 flex-row items-center justify-between gap-2">
-        <Text className="flex-1 font-sans text-xs text-muted dark:text-muted-dark">
-          {entry.deletedAt === ''
-            ? '删除时间未知'
-            : `删除于 ${formatLocalDateTime(entry.deletedAt)}`}
-        </Text>
-        <View className="shrink-0">
-          <Button
-            size="sm"
-            label={restoring ? '恢复中…' : '恢复'}
-            variant="secondary"
-            disabled={restoring}
-            accessibilityLabel={`恢复${TRASH_KIND_LABELS[entry.kind]}：${entry.title}`}
-            onPress={onRestore}
-          />
         </View>
       </View>
-    </Card>
+      <View className="shrink-0">
+        <Button
+          size="sm"
+          label={restoring ? '恢复中…' : '恢复'}
+          variant="secondary"
+          disabled={restoring}
+          accessibilityLabel={`恢复${TRASH_KIND_LABELS[entry.kind]}：${entry.title}`}
+          onPress={onRestore}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -100,13 +103,14 @@ export default function TrashScreen() {
           <Button label="← 设置" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/settings')} />
         </View>
 
-        <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">
+        <Text
+          accessibilityRole="header"
+          className="font-display text-[28px] font-bold leading-9 tracking-tight text-ink dark:text-ink-dark"
+        >
           回收站
         </Text>
-        <Text className="mt-1 font-sans text-sm text-muted dark:text-muted-dark">
-          删除的事项会先放在这里，可以恢复。恢复行动后，原来的提醒不会自动回来，需要重新设置。
-          已澄清的收件箱记录、转为 Someday/Maybe 或重新明晰前的旧行动也会以副本形式出现；
-          恢复这些副本不会撤销已完成的转换。若所属项目或习惯还在回收站，请先恢复它们。
+        <Text className="mt-1 font-sans text-sm leading-5 text-muted dark:text-muted-dark">
+          删除的事项会先放在这里，可以恢复。恢复行动后，原来的提醒不会自动回来，需要重新设置。已澄清的收件箱记录、转为 Someday/Maybe 或重新明晰前的旧行动也会以副本形式出现；恢复这些副本不会撤销已完成的转换。若所属项目或习惯还在回收站，请先恢复它们。
         </Text>
 
         {message !== null ? (
@@ -137,10 +141,12 @@ export default function TrashScreen() {
           <FlatList
             data={data}
             keyExtractor={(item) => `${item.kind}:${item.id}`}
-            contentContainerClassName="gap-2.5 pb-20 md:pb-6"
-            renderItem={({ item }) => (
+            contentContainerClassName="pb-20 md:pb-6"
+            renderItem={({ item, index }) => (
               <TrashRow
                 entry={item}
+                index={index}
+                count={data.length}
                 restoring={restoring.has(trashKey(item.kind, item.id))}
                 onRestore={() => {
                   void restore({ kind: item.kind, id: item.id });

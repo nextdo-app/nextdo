@@ -375,6 +375,10 @@ export default function WaitingScreen() {
   const topPadding = useScreenTopPadding();
   const now = useAppClock();
   const items = data ?? [];
+  // The create form stays folded behind one button (the Projects tab
+  // pattern) so the list — what this page is for — leads; a successful add
+  // folds it again, a failed one keeps it open with the typed values.
+  const [showAddForm, setShowAddForm] = useState(false);
 
   return (
     <ScrollView
@@ -387,10 +391,13 @@ export default function WaitingScreen() {
         <Button label="← 收件箱" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/inbox')} />
       </View>
 
-      <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">
+      <Text
+        accessibilityRole="header"
+        className="font-display text-[28px] font-bold leading-9 tracking-tight text-ink dark:text-ink-dark"
+      >
         等待事项
       </Text>
-      <Text className="mt-1 font-sans text-sm text-muted dark:text-muted-dark">
+      <Text className="mt-1 font-sans text-sm leading-5 text-muted dark:text-muted-dark">
         跟踪委托给他人、等待外部反馈或交付的事情。收到结果后即可移出。
       </Text>
 
@@ -406,13 +413,27 @@ export default function WaitingScreen() {
       ) : null}
 
       <View className="mt-3">
-        <WaitingForm
-          title="新增等待事项"
-          submitLabel="添加等待"
-          now={now}
-          submitting={submitting}
-          onSubmit={add}
-        />
+        {showAddForm ? (
+          <WaitingForm
+            title="新增等待事项"
+            submitLabel="添加等待"
+            now={now}
+            submitting={submitting}
+            onSubmit={async (values) => {
+              const added = await add(values);
+              if (added) setShowAddForm(false);
+              return added;
+            }}
+            onCancel={() => setShowAddForm(false)}
+          />
+        ) : (
+          <Button
+            label="＋ 新增等待事项"
+            variant="tinted"
+            className="w-full md:w-auto md:self-start"
+            onPress={() => setShowAddForm(true)}
+          />
+        )}
       </View>
 
       <View className="mt-4 gap-2.5">

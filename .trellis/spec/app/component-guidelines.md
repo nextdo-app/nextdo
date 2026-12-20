@@ -33,6 +33,7 @@
   NativeWind does not recognize classes assembled from partial fragments at runtime.
 - Dark mode: class-based (`dark:` variant). Tokens are defined for both modes.
 - Text styling: text color and typography classes (`text-*`, `font-*`) must be placed directly on `<Text>` elements, never on `<View>` containers (React Native native runtimes do not cascade text styles from View to Text).
+- Chinese JSX text must not be broken across source lines. JSX turns the line break into a space, so the page shows 「需要重新设置。 已澄清…」. Keep the sentence on one line, or join the parts in a `{'…' + '…'}` expression. A break between a Chinese word and a Latin word (「添加 Google」) is fine, because that space is wanted.
 
 ## Lists
 
@@ -177,8 +178,8 @@
 - **Card**：`elevated`（默认，`shadow-sm`）/ `outlined`（无阴影，列表条目可加 `shadow-2xs`）/ `subtle`（燕麦底）。调用方传入 `p-*` 简写时会替换默认的 `p-4`，而不是与之竞争。
 - **类名冲突以样式表顺序为准，不以字符串顺序为准**：`p-4 p-0` 留下 `p-4`；`border-border/70` 会压过后传入的 `border-accent/25`。需要自定义边框色的强调卡片（Now 页 Hero、重新澄清提示条）直接用 `<View>` 写全部类名，不套 `Card`。
 - **页面头部**：主 Tab 使用 `ScreenHeader`（`components/screen-header.tsx`：`font-display` 28px 标题 + 一行副标题 + 右侧操作槽）；二级页面是「小号 ghost 返回链接（`size="sm"` + `-ml-3` 对齐正文）+ 同规格标题」。顶部留白统一用 `useScreenTopPadding()`（桌面 ≥ 36，手机 安全区 + 8），不在各页手写 `Math.max(insets.top, 16)`。
-- **分组列表**：同类条目（Now 备选行动、收件箱、回顾历史）放进一个 `rounded-2xl border` 面板，行之间用细分隔线，不再一行一张卡片。Now 行动行左侧是 20px 圆形完成按钮（`hitSlop` 补足 44pt，hover 显示对勾）。Now 行动行盖在右滑露出的「✓ 完成」按钮上，行的底色和 hover 底色都必须不透明（`hover:bg-canvas`），半透明的 hover 会把下面的完成按钮透出来。
-- **分段控件**：互斥的少量选项（可用时间、项目筛选）用 `bg-subtle p-1 rounded-xl` 槽 + 选中段 `bg-surface shadow-xs` + 陶土色文字，不用一排独立的胶囊按钮。
+- **分组列表**：同类条目（Now 备选行动、收件箱、回顾历史、Someday、已完成行动、回收站）放进一个 `rounded-2xl border` 面板，行之间用细分隔线，不再一行一张卡片。行样式用 `lib/grouped-row.ts` 的 `groupedRowClass(index, count)`，外层 `FlatList` 不加 `gap`。Now 行动行左侧是 20px 圆形完成按钮（`hitSlop` 补足 44pt，hover 显示对勾）。Now 行动行盖在右滑露出的「✓ 完成」按钮上，行的底色和 hover 底色都必须不透明（`hover:bg-canvas`），半透明的 hover 会把下面的完成按钮透出来。
+- **分段控件**：互斥的少量选项（可用时间、项目筛选、周回顾的项目状态与 Someday 去向）用 `bg-subtle p-1 rounded-xl` 槽 + 选中段 `bg-surface shadow-xs` + 陶土色文字，不用一排独立的胶囊按钮。
 - **嵌套可点击**：一个 `Pressable` 里不得再放 `Pressable`（Web 上会渲染成 `<button>` 套 `<button>`，React 报 hydration 错误）。卡片内的「去处理」类提示做成纯视觉元素，点击冒泡给卡片。
 - **Web 全局样式**：选区颜色、细滚动条、键盘焦点环由 `lib/web-polish-styles.ts` 在根布局运行时注入。Web 构建是 `output: "single"`，`app/+html.tsx` 不参与产物（静态 `index.html` 由 `scripts/post-export-web.mjs` 修补），不要把这类样式写进 `+html.tsx`。
 - **底部标签栏高度**：React Navigation 的 tab 项四周有 5pt 内边距，图标框高 28pt，标签行高 14pt。底栏高度不得低于 `66 + insets.bottom`（`paddingTop: 4`），否则标签被压扁并裁掉下半截。

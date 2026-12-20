@@ -15,7 +15,7 @@ const calls = {
 };
 
 /** Flip to simulate a failed write (the form must keep its values). */
-const mockFailures = { update: false };
+const mockFailures = { add: false, update: false };
 
 jest.mock('@nextdo/db', () => {
   const compilable = () => ({
@@ -70,6 +70,7 @@ jest.mock('@nextdo/db', () => {
     // --- the waiting surface under test ---
     listWaitingForItems: async () => mockWaitingRef.current,
     addWaitingForItem: async (_db: unknown, item: unknown) => {
+      if (mockFailures.add) throw new Error('add failed');
       calls.add.push(item);
       mockWaitingRef.current = [item, ...mockWaitingRef.current];
       return item;
@@ -187,6 +188,11 @@ async function openWaiting(): Promise<void> {
   await flush();
 }
 
+/** The create form is folded behind one button until asked for. */
+function openAddForm(): void {
+  fireEvent.press(screen.getByRole('button', { name: '＋ 新增等待事项' }));
+}
+
 beforeEach(() => {
   mockWaitingRef.current = [
     waitingItem(),
@@ -195,6 +201,7 @@ beforeEach(() => {
   calls.add = [];
   calls.update = [];
   calls.trash = [];
+  mockFailures.add = false;
   mockFailures.update = false;
   mockExpoNotifications.getPermissionsAsync.mockResolvedValue({
     status: 'undetermined',
@@ -229,6 +236,7 @@ describe('Waiting screen', () => {
   it('validates empty inputs on add form', async () => {
     await openWaiting();
     await waitFor(() => expect(screen.getByText('等待事项')).toBeTruthy());
+    openAddForm();
 
     const addButton = screen.getByRole('button', { name: '添加等待' });
     expect(addButton.props.accessibilityState?.disabled).toBe(true);
@@ -249,6 +257,43 @@ describe('Waiting screen', () => {
     });
   });
 
+  it('folds the create form behind a button, and folds it again after a successful add', async () => {
+    await openWaiting();
+    await waitFor(() => expect(screen.getByText('等导师审阅论文')).toBeTruthy());
+
+    expect(screen.queryByLabelText('等待事项名称')).toBeNull();
+    openAddForm();
+    expect(screen.queryByRole('button', { name: '＋ 新增等待事项' })).toBeNull();
+
+    fireEvent.press(screen.getByRole('button', { name: '取消' }));
+    expect(screen.queryByLabelText('等待事项名称')).toBeNull();
+
+    openAddForm();
+    fireEvent.changeText(screen.getByLabelText('等待事项名称'), '等快递送达');
+    fireEvent.changeText(screen.getByLabelText('等待对象'), '顺丰速运');
+    fireEvent.press(screen.getByRole('button', { name: '添加等待' }));
+    await flush();
+
+    expect(calls.add).toHaveLength(1);
+    expect(screen.queryByLabelText('等待事项名称')).toBeNull();
+    expect(screen.getByRole('button', { name: '＋ 新增等待事项' })).toBeTruthy();
+  });
+
+  it('keeps the create form open with its input when the add fails', async () => {
+    mockFailures.add = true;
+    await openWaiting();
+    await waitFor(() => expect(screen.getByText('等导师审阅论文')).toBeTruthy());
+
+    openAddForm();
+    fireEvent.changeText(screen.getByLabelText('等待事项名称'), '等快递送达');
+    fireEvent.changeText(screen.getByLabelText('等待对象'), '顺丰速运');
+    fireEvent.press(screen.getByRole('button', { name: '添加等待' }));
+    await flush();
+
+    expect(screen.getByLabelText('等待事项名称').props.value).toBe('等快递送达');
+    expect(screen.getByText('add failed')).toBeTruthy();
+  });
+
   it('shows empty state when no waiting items exist', async () => {
     mockWaitingRef.current = [];
     await openWaiting();
@@ -259,6 +304,7 @@ describe('Waiting screen', () => {
   it('adds expectedBy and followUpAt picked from the calendar/time modal', async () => {
     await openWaiting();
     await waitFor(() => expect(screen.getByText('等待事项')).toBeTruthy());
+    openAddForm();
 
     fireEvent.changeText(screen.getByLabelText('等待事项名称'), '等客户签合同');
     fireEvent.changeText(screen.getByLabelText('等待对象'), '客户');
@@ -301,8 +347,8 @@ describe('Waiting screen', () => {
 
     fireEvent.press(screen.getByRole('button', { name: '编辑' }));
     await flush();
-    // The create form is still mounted above the row editor.
-    fireEvent.changeText(screen.getAllByLabelText('等待事项名称')[1]!, '等合同盖章完成');
+    // The create form is folded, so the row editor holds the only name field.
+    fireEvent.changeText(screen.getByLabelText('等待事项名称'), '等合同盖章完成');
     fireEvent.press(screen.getByRole('button', { name: '保存修改' }));
     await flush();
 
@@ -327,10 +373,8 @@ describe('Waiting screen', () => {
 
     fireEvent.press(screen.getByRole('button', { name: '编辑' }));
     await flush();
-    // The create form is still mounted above the row editor — the editor's
-    // follow-up trigger is the last one.
-    const followUpTriggers = screen.getAllByLabelText('选择跟进时间');
-    fireEvent.press(followUpTriggers[followUpTriggers.length - 1]!);
+    // The create form is folded, so this is the row editor's trigger.
+    fireEvent.press(screen.getByLabelText('选择跟进时间'));
     await flush();
 
     expect(screen.getByText('picker-value:2026-12-03')).toBeTruthy();
@@ -354,7 +398,7 @@ describe('Waiting screen', () => {
 
     fireEvent.press(screen.getByRole('button', { name: '编辑' }));
     await flush();
-    fireEvent.changeText(screen.getAllByLabelText('等待事项名称')[1]!, '等签证结果');
+    fireEvent.changeText(screen.getByLabelText('等待事项名称'), '等签证结果');
     fireEvent.press(screen.getByRole('button', { name: '保存修改' }));
     await flush();
 
@@ -392,12 +436,12 @@ describe('Waiting screen', () => {
 
     fireEvent.press(screen.getByRole('button', { name: '编辑' }));
     await flush();
-    fireEvent.changeText(screen.getAllByLabelText('等待事项名称')[1]!, '等回执确认');
+    fireEvent.changeText(screen.getByLabelText('等待事项名称'), '等回执确认');
     fireEvent.press(screen.getByRole('button', { name: '保存修改' }));
     await flush();
 
     expect(calls.update).toHaveLength(0);
-    expect(screen.getAllByLabelText('等待事项名称')[1]!.props.value).toBe('等回执确认');
+    expect(screen.getByLabelText('等待事项名称').props.value).toBe('等回执确认');
     expect(screen.getByText('write failed')).toBeTruthy();
   });
 });

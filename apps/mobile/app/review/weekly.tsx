@@ -1,10 +1,10 @@
 /** Weekly checklist with live defaults, legal status choices, and atomic submission.
  *  Issue #91: Someday rows can be promoted to an action or project here; the
  *  promotion is part of the same atomic review write as the record. */
-import { useCallback, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { Button, Card, Tag } from '@nextdo/ui';
+import { Button, Card, Tag, cn } from '@nextdo/ui';
 import {
   PROJECT_TRANSITIONS,
   SOMEDAY_PROMOTION_DEFAULT_EST_MINUTES,
@@ -47,6 +47,60 @@ interface PromotionDraft {
 
 const INPUT_CLASS =
   'rounded-md border border-border/80 bg-surface p-2.5 text-sm text-ink placeholder:text-muted shadow-sm focus:border-accent dark:border-border-dark dark:bg-surface-dark dark:text-ink-dark dark:placeholder:text-muted-dark';
+
+/** Section heading / hint — the same type scale as the daily review. */
+const SECTION_TITLE_CLASS = 'pl-1 text-[13px] font-semibold text-ink dark:text-ink-dark';
+const SECTION_HINT_CLASS = 'pl-1 text-xs leading-5 text-muted dark:text-muted-dark';
+
+/** A segmented control: project status and the Someday decision are each a
+ *  small set of mutually exclusive options with one always selected
+ *  (component-guidelines 分段控件), not a row of independent pills. */
+function Segments({ children }: { children: ReactNode }) {
+  return (
+    <View className="flex-row flex-wrap items-center gap-1 self-start rounded-xl border border-border/60 bg-subtle p-1 dark:border-border-dark/60 dark:bg-subtle-dark">
+      {children}
+    </View>
+  );
+}
+
+function Segment({
+  label,
+  selected,
+  accessibilityLabel,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected }}
+      hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+      onPress={onPress}
+      className={cn(
+        'h-8 flex-row items-center rounded-lg px-3.5 transition-colors',
+        selected
+          ? 'bg-surface shadow-xs dark:bg-surface-container-dark'
+          : 'hover:bg-surface/60 active:bg-surface/80 dark:hover:bg-surface-dark/70',
+      )}
+    >
+      <Text
+        className={cn(
+          'font-sans text-[13px]',
+          selected
+            ? 'font-semibold text-accent dark:text-accent-dark'
+            : 'font-medium text-muted dark:text-muted-dark',
+        )}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
 
 function defaultPromotionDraft(title: string): PromotionDraft {
   return {
@@ -251,9 +305,9 @@ export default function WeeklyReviewScreen() {
             <Tag label={`Someday ${snapshot.somedayCount} 条`} />
           </View>
           <View className="flex-row flex-wrap gap-2">
-            <Button label="整理收件箱" variant="secondary" onPress={() => router.push('/(tabs)/inbox')} />
-            <Button label="查看等待事项" variant="secondary" onPress={() => router.push('/waiting')} />
-            <Button label="查看习惯记录" variant="secondary" onPress={() => router.push('/habits')} />
+            <Button label="整理收件箱" variant="secondary" size="sm" onPress={() => router.push('/(tabs)/inbox')} />
+            <Button label="查看等待事项" variant="secondary" size="sm" onPress={() => router.push('/waiting')} />
+            <Button label="查看习惯记录" variant="secondary" size="sm" onPress={() => router.push('/habits')} />
           </View>
           {waitingItems.length > 0 ? (
             <View className="gap-1">
@@ -279,7 +333,7 @@ export default function WeeklyReviewScreen() {
 
         {/* 项目（状态决策区） */}
         <View className="gap-2">
-          <Text className="text-base font-medium text-ink dark:text-ink-dark">项目（{snapshot.projects.length}）</Text>
+          <Text className={SECTION_TITLE_CLASS}>项目（{snapshot.projects.length}）</Text>
           {snapshot.projects.length === 0 ? (
             <Card>
               <Text className="text-sm text-muted dark:text-muted-dark">还没有项目。</Text>
@@ -291,9 +345,9 @@ export default function WeeklyReviewScreen() {
               const current = projectChoice(project.id, persisted);
               const options = PROJECT_TRANSITIONS[persisted];
               return (
-                <Card key={project.id} className="gap-2">
-                  <View className="flex-row items-center gap-2">
-                    <Text className="flex-1 text-base text-ink dark:text-ink-dark">{project.title}</Text>
+                <Card key={project.id} variant="outlined" className="gap-2.5 shadow-2xs">
+                  <View className="flex-row flex-wrap items-center gap-2">
+                    <Text className="min-w-0 flex-1 text-[15px] font-medium leading-snug text-ink dark:text-ink-dark">{project.title}</Text>
                     <Tag
                       label={project.hasOpenAction ? '有进行中的行动' : '缺少行动'}
                       tone={project.hasOpenAction ? 'accent' : 'danger'}
@@ -304,34 +358,19 @@ export default function WeeklyReviewScreen() {
                     最近进展：{project.lastProgressAt !== null ? formatLocalDate(project.lastProgressAt) : '暂无'}
                   </Text>
                   <Button label={`打开项目：${project.title}`} variant="ghost" size="sm" className="-ml-3 self-start" onPress={() => router.push(`/projects/${project.id}`)} />
-                  {options.length === 0 ? <Text className="text-sm text-muted dark:text-muted-dark">{PROJECT_STATUS_LABELS[persisted]}（状态不可更改）</Text> : <View className="flex-row flex-wrap gap-2">
+                  {options.length === 0 ? <Text className="text-sm text-muted dark:text-muted-dark">{PROJECT_STATUS_LABELS[persisted]}（状态不可更改）</Text> : <Segments>
                     {[persisted, ...options].map((status) => (
-                      <Pressable
+                      <Segment
                         key={status}
-                        accessibilityRole="button"
+                        label={PROJECT_STATUS_LABELS[status]}
+                        selected={current === status}
                         accessibilityLabel={`项目 ${project.title} 状态：${PROJECT_STATUS_LABELS[status]}`}
-                        accessibilityState={{ selected: current === status }}
                         onPress={() =>
                           setProjectStatuses((prev) => ({ ...prev, [project.id]: status }))
                         }
-                        className={
-                          current === status
-                            ? 'min-h-11 justify-center rounded-full bg-accent px-3 py-2 dark:bg-accent-dark'
-                            : 'min-h-11 justify-center rounded-full border border-border px-3 py-2 dark:border-border-dark'
-                        }
-                      >
-                        <Text
-                          className={
-                            current === status
-                              ? 'text-sm text-on-accent'
-                              : 'text-sm text-ink dark:text-ink-dark'
-                          }
-                        >
-                          {PROJECT_STATUS_LABELS[status]}
-                        </Text>
-                      </Pressable>
+                      />
                     ))}
-                  </View>}
+                  </Segments>}
                 </Card>
               );
             })
@@ -341,14 +380,15 @@ export default function WeeklyReviewScreen() {
         {/* 待跟进（勾选 = 已跟进，仅记录） */}
         {waitingItems.length > 0 ? (
           <View className="gap-2">
-            <Text className="text-base font-medium text-ink dark:text-ink-dark">跟进勾选</Text>
-            <Text className="text-sm text-muted dark:text-muted-dark">勾选仅记录本次跟进，不修改等待事项，也不设置提醒。</Text>
+            <Text className={SECTION_TITLE_CLASS}>跟进勾选</Text>
+            <Text className={SECTION_HINT_CLASS}>勾选仅记录本次跟进，不修改等待事项，也不设置提醒。</Text>
             {waitingItems.map((item) => (
-              <Card key={item.id} className="gap-1">
+              <Card key={item.id} variant="outlined" className="gap-1 shadow-2xs">
                 <View className="flex-row items-center justify-between gap-2">
                   <Text className="flex-1 text-sm text-ink dark:text-ink-dark">{item.title}</Text>
                   <Button
                     label={followUps.includes(item.id) ? '已跟进 ✓' : '已跟进'}
+                    size="sm"
                     variant={followUps.includes(item.id) ? 'primary' : 'secondary'}
                     onPress={() => toggleFollowUp(item.id)}
                   />
@@ -360,8 +400,8 @@ export default function WeeklyReviewScreen() {
 
         {/* Someday（保留 / 转为行动 / 转为项目 / 删除） */}
         <View className="gap-2">
-          <Text className="text-base font-medium text-ink dark:text-ink-dark">Someday（{data.somedays.length}）</Text>
-          <Text className="text-sm text-muted dark:text-muted-dark">
+          <Text className={SECTION_TITLE_CLASS}>Someday（{data.somedays.length}）</Text>
+          <Text className={SECTION_HINT_CLASS}>
             转为行动会进入「现在」的执行池；转为项目会创建进行中的项目，可同时带上首个行动。转换后原条目移出本清单。
           </Text>
           {data.somedays.length === 0 ? (
@@ -373,34 +413,19 @@ export default function WeeklyReviewScreen() {
               const choice = somedayChoices[item.id] ?? 'keep';
               const draft = promotionDraft(item.id, item.title);
               return (
-                <Card key={item.id} className="gap-2">
-                  <Text className="text-sm text-ink dark:text-ink-dark">{item.title}</Text>
-                  <View className="flex-row flex-wrap gap-2">
+                <Card key={item.id} variant="outlined" className="gap-2.5 shadow-2xs">
+                  <Text className="text-[15px] font-medium leading-snug text-ink dark:text-ink-dark">{item.title}</Text>
+                  <Segments>
                     {(Object.keys(SOMEDAY_CHOICE_LABELS) as SomedayChoice[]).map((option) => (
-                      <Pressable
+                      <Segment
                         key={option}
-                        accessibilityRole="button"
+                        label={SOMEDAY_CHOICE_LABELS[option]}
+                        selected={choice === option}
                         accessibilityLabel={`Someday ${item.title} 选择：${SOMEDAY_CHOICE_LABELS[option]}`}
-                        accessibilityState={{ selected: choice === option }}
                         onPress={() => chooseSomeday(item.id, option)}
-                        className={
-                          choice === option
-                            ? 'min-h-11 justify-center rounded-full bg-accent px-3 py-2 dark:bg-accent-dark'
-                            : 'min-h-11 justify-center rounded-full border border-border px-3 py-2 dark:border-border-dark'
-                        }
-                      >
-                        <Text
-                          className={
-                            choice === option
-                              ? 'text-sm text-on-accent'
-                              : 'text-sm text-ink dark:text-ink-dark'
-                          }
-                        >
-                          {SOMEDAY_CHOICE_LABELS[option]}
-                        </Text>
-                      </Pressable>
+                      />
                     ))}
-                  </View>
+                  </Segments>
                   {choice === 'action' ? (
                     <View className="gap-1.5">
                       <Text className="text-xs text-muted dark:text-muted-dark">行动标题</Text>
@@ -485,6 +510,7 @@ export default function WeeklyReviewScreen() {
             <Text className="text-sm text-ink dark:text-ink-dark">收件箱已清空</Text>
             <Button
               label={inboxCleared ? '是 ✓' : '否'}
+              size="sm"
               variant={inboxCleared ? 'primary' : 'secondary'}
               onPress={() => setInboxChoice(!inboxCleared)}
             />
@@ -493,6 +519,7 @@ export default function WeeklyReviewScreen() {
             <Text className="text-sm text-ink dark:text-ink-dark">日程安排合理</Text>
             <Button
               label={calendarReasonable ? '是 ✓' : '否'}
+              size="sm"
               variant={calendarReasonable ? 'primary' : 'secondary'}
               onPress={() => setCalendarReasonable((value) => !value)}
             />

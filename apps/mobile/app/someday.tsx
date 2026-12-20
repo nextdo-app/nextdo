@@ -10,34 +10,41 @@
  */
 import { useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
-import { Button, Card, EmptyState, MarkdownNote } from '@nextdo/ui';
+import { Button, EmptyState, MarkdownNote } from '@nextdo/ui';
 import type { SomedayMaybeItem } from '@nextdo/core';
 import { useSomedayItems } from '@/hooks/use-someday-items';
 import { errorMessage } from '@/lib/error-messages';
 import { goBack } from '@/lib/go-back';
+import { groupedRowClass } from '@/lib/grouped-row';
 import { useScreenTopPadding } from '@/lib/use-screen-top-padding';
 
 /** One parked item; 删除 arms first, then confirms. */
 function SomedayRow({
   item,
+  index,
+  count,
   onTrash,
 }: {
   item: SomedayMaybeItem;
+  index: number;
+  count: number;
   onTrash: (id: string) => void;
 }) {
   const [armed, setArmed] = useState(false);
   return (
-    <Card variant="outlined" className="gap-2 p-3.5">
-      <Text className="font-sans text-base font-medium text-ink dark:text-ink-dark">
-        {item.title}
-      </Text>
-      {item.note !== undefined ? (
-        // The note is the user's raw Markdown and this row IS the content —
-        // render it in full (same rule as the project action rows); a parked
-        // action must not lose the detail it was archived with.
-        <MarkdownNote value={item.note} />
-      ) : null}
-      <View className="flex-row justify-end">
+    <View className={groupedRowClass(index, count, 'flex-row items-start gap-3')}>
+      <View className="min-w-0 flex-1 gap-1">
+        <Text className="font-sans text-[15px] font-medium leading-snug text-ink dark:text-ink-dark">
+          {item.title}
+        </Text>
+        {item.note !== undefined ? (
+          // The note is the user's raw Markdown and this row IS the content —
+          // render it in full (same rule as the project action rows); a parked
+          // action must not lose the detail it was archived with.
+          <MarkdownNote value={item.note} />
+        ) : null}
+      </View>
+      <View className="shrink-0 flex-row">
         {armed ? (
           <Button
             size="sm"
@@ -52,7 +59,7 @@ function SomedayRow({
           <Button size="sm" label="删除" variant="quiet" onPress={() => setArmed(true)} />
         )}
       </View>
-    </Card>
+    </View>
   );
 }
 
@@ -71,10 +78,13 @@ export default function SomedayScreen() {
           <Button label="← 收件箱" variant="ghost" size="sm" className="-ml-3" onPress={() => goBack('/(tabs)/inbox')} />
         </View>
 
-        <Text className="font-display text-3xl font-bold tracking-tight text-ink dark:text-ink-dark">
+        <Text
+          accessibilityRole="header"
+          className="font-display text-[28px] font-bold leading-9 tracking-tight text-ink dark:text-ink-dark"
+        >
           Someday / Maybe
         </Text>
-        <Text className="mt-1 font-sans text-sm text-muted dark:text-muted-dark">
+        <Text className="mt-1 font-sans text-sm leading-5 text-muted dark:text-muted-dark">
           「有空再说」的暂存区。这里的事不是垃圾，只是现在不做；每周检视时会再问你一次。
         </Text>
 
@@ -97,8 +107,15 @@ export default function SomedayScreen() {
           <FlatList
             data={data}
             keyExtractor={(item) => item.id}
-            contentContainerClassName="gap-2.5 pb-20 md:pb-6"
-            renderItem={({ item }) => <SomedayRow item={item} onTrash={(id) => void trash(id)} />}
+            contentContainerClassName="pb-20 md:pb-6"
+            renderItem={({ item, index }) => (
+              <SomedayRow
+                item={item}
+                index={index}
+                count={data.length}
+                onTrash={(id) => void trash(id)}
+              />
+            )}
           />
         )}
       </View>
