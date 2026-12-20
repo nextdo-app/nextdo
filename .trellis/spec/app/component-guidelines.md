@@ -193,7 +193,13 @@
   and renders the main tree unconditionally; with no owner token **or** no
   stored server config, PowerSync stays disconnected and the local DB is
   still the source of truth. The Settings tab (5th tab, 「设置」) is the
-  single entry point.
+  single entry point inside the 「数据与同步」 category panel. For fresh
+  local-only installs (`storedConfig === null && error === null`), the
+  disconnected setup form starts collapsed behind a compact 「配置云同步」 button
+  (collapsible back via 「收起」) so non-sync users are not greeted with a long
+  form; whenever a `storedConfig` already exists (disconnect/reconnect or
+  startup 401 token-clear) or an inline error / `?syncError=…` arrives, the
+  form auto-expands immediately.
 - The disconnected form asks for **TWO** things, not four
   (10-02-simplify-sync-setup):
   1. 「服务器地址」 — ONE base address. `deriveSyncConfig` (packages/db)
@@ -247,9 +253,11 @@
   Server three-state: 「token 不正确」(401) /
   「连不上服务器，请稍后重试」(network / 5xx / malformed 200 — the token is
   NOT invalidated) / 「token 验证通过，但保存失败，请重试」(storage write).
-  The Settings block ALSO accepts `?syncError=…` in its query — that is how
-  the deep-link route (`app/sync.tsx`) hands a failed connect back with the
-  reason visible instead of failing silently.
+  The Settings screen ALSO accepts `?syncError=…` (and optional
+  `?section=general|notifications|sync|about`) in its query — `?syncError=…`
+  auto-switches to the 「数据与同步」 panel and expands the setup form so the
+  deep-link route (`app/sync.tsx`) hands a failed connect back with the reason
+  visible instead of failing silently.
 - The deep-link route's once-only guard is a ref holding **the link key**
   (`s` + `t`), NOT a boolean latch. A boolean would freeze the route after
   the first link, so a second tap (a corrected QR, a new server) would hit a
@@ -447,9 +455,9 @@
 
 ## Settings & Multi-Section Screens
 
-- **Semantic Section Grouping**: Group related settings into semantic categories (「通用与偏好」、「提醒与通知」、「声音与日历」、「数据与同步」、「关于与更新」) using `SectionHeader` with matching `Ionicons` icons. On desktop (`lg+`), render a pinned left category rail alongside a comfortable `max-w-3xl` scrolling settings column inside the shared `max-w-6xl` tab container; on mobile keep a single scrolling column. Avoid flat uninterrupted card stacks and nested card-in-card wrappers (e.g. `回收站` and `诊断与反馈` sit as flat interactive rows inside their parent cards).
-- **Desktop Width Constraint**: Single-column form screens (e.g. the clarify wizard) constrain content width to `max-w-2xl` (~672px) centered horizontally on wide viewports, preventing distorted full-width text inputs. The Settings tab is a main tab and follows the shared `max-w-6xl` main-tab width (see 桌面端视口与导航规范).
-- **Component Cell Integration**: Prefer integrating single-purpose entry rows (such as 习惯管理 or 云同步) as list cells inside parent section cards (with icon badge and right `chevron-forward` / button) over creating isolated standalone single-row cards.
+- **4-Panel Category Switching**: Group settings into four focused category panels (「通用」、「通知与声音」、「数据与同步」、「关于」) and render **only the active panel** at a time (resetting panel scroll to top on switch) instead of stacking every section into one long scrolling page. On desktop (`lg+`), render a pinned left category rail (`w-48`) alongside a `max-w-2xl` content panel inside the shared `max-w-6xl` tab container; on mobile (`< lg`), render a compact 4-segment switcher directly under `ScreenHeader`. Hide platform-unsupported blocks completely (e.g. omit the system calendar controls when `!calendarPermission.supported` on Web) rather than rendering dead placeholder notices. Avoid nested card-in-card wrappers (e.g. `回收站` and `诊断与反馈` sit as flat interactive rows inside their parent cards).
+- **Desktop Width Constraint**: Single-column form screens (e.g. the clarify wizard) constrain content width to `max-w-2xl` (~672px) centered horizontally on wide viewports, preventing distorted full-width text inputs. The Settings tab is a main tab and follows the shared `max-w-6xl` main-tab width (see 桌面端视口与导航规范), while keeping its active right-hand settings panel at `max-w-2xl` for comfortable scanning and form alignment.
+- **Component Cell Integration**: Prefer integrating single-purpose entry rows (such as 习惯管理 or 回收站) as list cells inside parent section cards (with icon badge and right `chevron-forward` / button) over creating isolated standalone single-row cards.
 
 ## Forbidden
 

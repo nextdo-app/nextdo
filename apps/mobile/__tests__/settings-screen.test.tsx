@@ -280,9 +280,11 @@ jest.mock('expo-notifications', () => mockExpoNotifications);
 // writing. jest runs as iOS, so the host can write; this flag decides only
 // whether the busy-time import entry is offered. The tests below flip it to
 // prove the switch follows read support (a write-only host must not show it).
+const mockCalendarSupported = { value: true };
 const mockCalendarImportSupported = { value: false };
 jest.mock('@/lib/calendar-sync', () => ({
   ...jest.requireActual('@/lib/calendar-sync'),
+  isCalendarSupported: async () => mockCalendarSupported.value,
   isCalendarImportSupported: async () => mockCalendarImportSupported.value,
 }));
 
@@ -307,6 +309,24 @@ function ConnectHarness() {
   // Test harness only: capture the hook's connect() for direct invocation.
   hook = useCloudSync();
   return null;
+}
+
+type SettingsTabLabel = '通用' | '通知与声音' | '数据与同步' | '关于';
+
+/** Switch the Settings screen to one of its four category panels. */
+async function openSection(label: SettingsTabLabel): Promise<void> {
+  fireEvent.press(screen.getByRole('button', { name: label }));
+  await flush();
+}
+
+/** Open 「数据与同步」 and expand the disconnected setup form if collapsed. */
+async function openSyncSetup(): Promise<void> {
+  await openSection('数据与同步');
+  const setupButton = screen.queryByRole('button', { name: '配置云同步' });
+  if (setupButton !== null) {
+    fireEvent.press(setupButton);
+    await flush();
+  }
 }
 
 /** The 连接 button's disabled state (Button sets accessibilityState). */
@@ -379,6 +399,7 @@ beforeEach(() => {
   mockConnectorConfigs = [];
   mockClipboardString = '';
   hook = null;
+  mockCalendarSupported.value = true;
   mockCalendarImportSupported.value = false;
   __resetReminderDeliveryFeedbackForTests();
   // Idle OS permission state (the notifications block tests override it
@@ -512,6 +533,7 @@ describe('root (no gate)', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('数据与同步');
 
     expect(mockAuth.storedToken).toBeNull(); // the stale token was forgotten
     expect(mockAuth.storedConfig).toEqual(VALID_CONFIG); // …the addresses stay
@@ -535,13 +557,98 @@ describe('settings scenes block is removed (#46)', () => {
 });
 
 /* ------------------------------------------------------------------ *
+ * 设置 — 4 面板分类切换与首屏减负
+ * ------------------------------------------------------------------ */
+describe('settings 4-panel category navigation', () => {
+  it('defaults to 「通用」 and renders only the active category panel on switch', async () => {
+    renderRouter('app', { initialUrl: '/(tabs)/settings' });
+    await flush();
+
+    // Default panel: 通用
+    expect(screen.getByText('外观主题')).toBeTruthy();
+    expect(screen.getByText('资料库')).toBeTruthy();
+    expect(screen.queryByText('应用内提醒')).toBeNull();
+    expect(screen.queryByText('云同步')).toBeNull();
+    expect(screen.queryByText('应用更新')).toBeNull();
+
+    // Switch to 通知与声音
+    await openSection('通知与声音');
+    expect(screen.getByText('应用内提醒')).toBeTruthy();
+    expect(screen.queryByText('外观主题')).toBeNull();
+
+    // Switch to 数据与同步
+    await openSection('数据与同步');
+    expect(screen.getByText('云同步')).toBeTruthy();
+    expect(screen.queryByText('应用内提醒')).toBeNull();
+
+    // Switch to 关于
+    await openSection('关于');
+    expect(screen.getByText('应用更新')).toBeTruthy();
+    expect(screen.queryByText('云同步')).toBeNull();
+  });
+
+  it('fresh disconnected user sees collapsed Cloud Sync setup behind 「配置云同步」 and can expand / collapse', async () => {
+    renderRouter('app', { initialUrl: '/(tabs)/settings' });
+    await flush();
+    await openSection('数据与同步');
+
+    expect(screen.getByText(/未连接/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '配置云同步' })).toBeTruthy();
+    expect(screen.queryByPlaceholderText(TOKEN_PLACEHOLDER)).toBeNull();
+    expect(screen.queryByRole('button', { name: '连接' })).toBeNull();
+
+    // Expand setup form
+    fireEvent.press(screen.getByRole('button', { name: '配置云同步' }));
+    await flush();
+    expect(screen.getByPlaceholderText(TOKEN_PLACEHOLDER)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '连接' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '收起' })).toBeTruthy();
+
+    // Collapse back
+    fireEvent.press(screen.getByRole('button', { name: '收起' }));
+    await flush();
+    expect(screen.getByRole('button', { name: '配置云同步' })).toBeTruthy();
+    expect(screen.queryByPlaceholderText(TOKEN_PLACEHOLDER)).toBeNull();
+  });
+
+  it('?syncError= auto-selects 「数据与同步」, opens the setup form, and displays the error', async () => {
+    renderRouter('app', {
+      initialUrl: `/(tabs)/settings?syncError=${encodeURIComponent('token 不正确')}`,
+    });
+    await flush();
+
+    expect(screen.getByText('云同步')).toBeTruthy();
+    expect(screen.getByText('token 不正确')).toBeTruthy();
+    expect(screen.getByPlaceholderText(TOKEN_PLACEHOLDER)).toBeTruthy();
+    expect(screen.queryByText('外观主题')).toBeNull();
+  });
+
+  it('unsupported calendar platform omits the system calendar card completely', async () => {
+    mockCalendarSupported.value = false;
+    renderRouter('app', { initialUrl: '/(tabs)/settings' });
+    await flush();
+    await openSection('通知与声音');
+
+    expect(screen.getByText('应用内提醒')).toBeTruthy();
+    expect(screen.queryByText('提醒方式')).toBeNull();
+    expect(screen.queryByText('写入系统日历')).toBeNull();
+    expect(screen.queryByText(/当前平台不支持系统日历/)).toBeNull();
+  });
+});
+
+/* ------------------------------------------------------------------ *
  * 设置 — 检查更新 block: version query + installer links both go
  * through the accelerator proxy prefix.
  * ------------------------------------------------------------------ */
 describe('settings update-check block', () => {
-  it('shows the current version and a 检查更新 button, and does NOT fetch until pressed', async () => {
+  async function renderAboutSection(): Promise<void> {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('关于');
+  }
+
+  it('shows the current version and a 检查更新 button, and does NOT fetch until pressed', async () => {
+    await renderAboutSection();
 
     expect(screen.getByText('应用更新')).toBeTruthy();
     expect(screen.getByText(/当前版本 0\.1\.3/)).toBeTruthy();
@@ -553,8 +660,7 @@ describe('settings update-check block', () => {
 
   it('manual check opens the SAME update dialog and queries through the accelerator prefix', async () => {
     mockUpdateFetch.mockResolvedValue(redirectedTo('v0.1.4'));
-    renderRouter('app', { initialUrl: '/(tabs)/settings' });
-    await flush();
+    await renderAboutSection();
 
     await pressCheckForUpdate();
 
@@ -577,8 +683,7 @@ describe('settings update-check block', () => {
         resolveCheck = resolve;
       }),
     );
-    renderRouter('app', { initialUrl: '/(tabs)/settings' });
-    await flush();
+    await renderAboutSection();
 
     fireEvent.press(screen.getByRole('button', { name: '检查更新' }));
     await flush(2);
@@ -596,8 +701,7 @@ describe('settings update-check block', () => {
 
   it('same version → the dialog says 已是最新版本 and shows no download action', async () => {
     mockUpdateFetch.mockResolvedValue(redirectedTo('v0.1.3'));
-    renderRouter('app', { initialUrl: '/(tabs)/settings' });
-    await flush();
+    await renderAboutSection();
 
     await pressCheckForUpdate();
 
@@ -609,8 +713,7 @@ describe('settings update-check block', () => {
 
   it('an older feed than the installed build still reports the installed version as current', async () => {
     mockUpdateFetch.mockResolvedValue(redirectedTo('v0.1.2'));
-    renderRouter('app', { initialUrl: '/(tabs)/settings' });
-    await flush();
+    await renderAboutSection();
 
     await pressCheckForUpdate();
 
@@ -622,8 +725,7 @@ describe('settings update-check block', () => {
 
   it('a failure is shown in the dialog and 重试 runs a second check', async () => {
     mockUpdateFetch.mockRejectedValue(new Error('offline'));
-    renderRouter('app', { initialUrl: '/(tabs)/settings' });
-    await flush();
+    await renderAboutSection();
 
     await pressCheckForUpdate();
 
@@ -641,8 +743,7 @@ describe('settings update-check block', () => {
 
   it('newer version on a platform without an installer (iOS) → the dialog offers the proxied release page', async () => {
     mockUpdateFetch.mockResolvedValue(redirectedTo('v0.1.4'));
-    renderRouter('app', { initialUrl: '/(tabs)/settings' });
-    await flush();
+    await renderAboutSection();
 
     await pressCheckForUpdate();
 
@@ -661,8 +762,7 @@ describe('settings update-check block', () => {
   it('macOS desktop auto-downloads the installer matching the detected chip', async () => {
     pretendDesktopMac('aarch64');
     mockUpdateFetch.mockResolvedValue(redirectedTo('v0.1.4'));
-    renderRouter('app', { initialUrl: '/(tabs)/settings' });
-    await flush();
+    await renderAboutSection();
 
     await pressCheckForUpdate();
 
@@ -688,8 +788,7 @@ describe('settings update-check block', () => {
       </feed>
     `;
     mockUpdateFetch.mockResolvedValue(atomFeedResponse(atomXmlWithNotes));
-    renderRouter('app', { initialUrl: '/(tabs)/settings' });
-    await flush();
+    await renderAboutSection();
 
     await pressCheckForUpdate();
 
@@ -699,8 +798,7 @@ describe('settings update-check block', () => {
 
   it('a 0.1.10 release outranks 0.1.9 — version compare is numeric, not lexical', async () => {
     mockUpdateFetch.mockResolvedValue(redirectedTo('v0.1.10'));
-    renderRouter('app', { initialUrl: '/(tabs)/settings' });
-    await flush();
+    await renderAboutSection();
 
     await pressCheckForUpdate();
 
@@ -721,8 +819,7 @@ describe('settings update-check block', () => {
       </feed>
     `;
     mockUpdateFetch.mockResolvedValue(atomFeedResponse(atomXml));
-    renderRouter('app', { initialUrl: '/(tabs)/settings' });
-    await flush();
+    await renderAboutSection();
 
     await pressCheckForUpdate();
 
@@ -731,8 +828,7 @@ describe('settings update-check block', () => {
   });
 
   it('allows toggling auto update check switch', async () => {
-    renderRouter('app', { initialUrl: '/(tabs)/settings' });
-    await flush();
+    await renderAboutSection();
 
     expect(screen.getByText('自动检查更新')).toBeTruthy();
     const switchBtn = screen.getByRole('switch', { name: '自动检查更新' });
@@ -753,8 +849,7 @@ describe('settings update-check block', () => {
 
   it('desktop: the 自动下载更新 switch is shown and persists the toggle', async () => {
     pretendDesktopMac('aarch64');
-    renderRouter('app', { initialUrl: '/(tabs)/settings' });
-    await flush();
+    await renderAboutSection();
 
     expect(screen.getByText('自动下载更新')).toBeTruthy();
     const switchBtn = screen.getByRole('switch', { name: '自动下载更新' });
@@ -779,6 +874,7 @@ describe('settings cloud-sync block', () => {
   it('disconnected: the explanation, ONE connection-string input, a collapsed 高级设置, and a disabled 连接 button', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     // 「设置」 appears in BOTH the header and the tab bar label — assert
     // the unique subtitle instead.
@@ -799,6 +895,7 @@ describe('settings cloud-sync block', () => {
   it('disconnected: 「同步是怎么工作的？」 explains trigger, frequency, configurability and retries (issue #15)', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     // Collapsed by default — the card stays a card.
     expect(screen.getByRole('button', { name: '同步是怎么工作的？' })).toBeTruthy();
@@ -822,6 +919,7 @@ describe('settings cloud-sync block', () => {
   it('连接 enables on a server address alone (token may be empty — the requirement is enforced by connect() inline); no address stays disabled', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     expect(connectButtonDisabled()).toBe(true);
     // Token alone is not enough (the address is still empty).
@@ -842,6 +940,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     await fillSimpleForm(SERVER_ADDRESS, '  good-token  ');
     await pressConnect();
@@ -873,6 +972,7 @@ describe('settings cloud-sync block', () => {
   ])('suffix tolerance: %s derives the SAME config (never /api/api)', async (_label, address) => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     await fillSimpleForm(address, 'good-token');
     await pressConnect();
@@ -884,6 +984,7 @@ describe('settings cloud-sync block', () => {
   it('empty token + claimed server → inline error directing user to scan QR code or enter token', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     mockAuth.claimStatus = true;
     await fillSimpleForm(SERVER_ADDRESS, '');
@@ -902,6 +1003,7 @@ describe('settings cloud-sync block', () => {
   it('empty token on unclaimed server → auto-claims with generated token and lands in connected view with pairing options', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     mockAuth.claimStatus = false;
     mockAuth.claimToken = 'server-generated-64hex-token';
@@ -924,6 +1026,7 @@ describe('settings cloud-sync block', () => {
   it('switching to 「自建服务器」 mode renders the server address as primary input without expanding advanced settings', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     // Default mode: pair (connection string input is visible, server address is hidden)
     expect(screen.getByPlaceholderText(TOKEN_PLACEHOLDER)).toBeTruthy();
@@ -951,6 +1054,7 @@ describe('settings cloud-sync block', () => {
   it('toggling 「什么是 Token 指引」 reveals and collapses detailed onboarding guidance', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     // The tutorial link is visible on disconnected view
     expect(screen.getByText(/查看 3 分钟零成本多端云同步教程/)).toBeTruthy();
@@ -980,6 +1084,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     // Switch to self_host mode
     fireEvent.press(screen.getByRole('button', { name: '模式：自建服务器' }));
@@ -1003,6 +1108,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     // Default mode: pair. User directly inputs/pastes plain server URL into the token input
     expect(connectButtonDisabled()).toBe(true);
@@ -1025,6 +1131,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     await fillSimpleForm(SERVER_ADDRESS, 'bad-token');
     await pressConnect();
@@ -1050,6 +1157,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     await fillSimpleForm(SERVER_ADDRESS, 'any-token');
     await pressConnect();
@@ -1069,6 +1177,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     await fillSimpleForm(SERVER_ADDRESS, 'good-token');
     await pressConnect();
@@ -1093,6 +1202,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     await fillSimpleForm(SERVER_ADDRESS, 'good-token');
     await pressConnect();
@@ -1116,6 +1226,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('数据与同步');
 
     expect(screen.getByRole('button', { name: '断开连接' })).toBeTruthy();
     expect(screen.getByText(/后端地址：/)).toBeTruthy();
@@ -1141,6 +1252,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('数据与同步');
 
     const copyBtn = screen.getByRole('button', { name: '复制连接串' });
     expect(copyBtn).toBeTruthy();
@@ -1158,6 +1270,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('数据与同步');
 
     expect(screen.queryByLabelText('配对二维码')).toBeNull();
     const qrBtn = screen.getByRole('button', { name: '扫码配对' });
@@ -1182,6 +1295,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('数据与同步');
 
     fireEvent.changeText(screen.getByPlaceholderText(TOKEN_PLACEHOLDER), 'fresh-token');
     await flush();
@@ -1198,6 +1312,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('数据与同步');
 
     expect(screen.getByText(/未连接/)).toBeTruthy();
     // The base address input lives in the advanced section
@@ -1209,6 +1324,7 @@ describe('settings cloud-sync block', () => {
   it('invalid address (ftp://) → inline 「地址无效…」 and NO network round-trip', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     await fillSimpleForm('ftp://files.example.com', 'tok-1');
     // A non-empty address enables the button — the validity error comes
@@ -1227,6 +1343,7 @@ describe('settings cloud-sync block', () => {
   it('the advanced accordion reveals the two custom URL inputs', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     expect(screen.queryByPlaceholderText(BACKEND_PLACEHOLDER)).toBeNull();
     await expandAdvanced();
@@ -1241,6 +1358,7 @@ describe('settings cloud-sync block', () => {
   it('BOTH custom URLs filled → they win over the server address (no derivation)', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     await fillSimpleForm(SERVER_ADDRESS, 'good-token');
     await expandAdvanced();
@@ -1257,6 +1375,7 @@ describe('settings cloud-sync block', () => {
   it('the advanced pair alone is enough — the server address input may stay empty', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     await expandAdvanced();
     await fillAdvancedForm('https://other.example.com/api', 'https://other.example.com/sync');
@@ -1274,6 +1393,7 @@ describe('settings cloud-sync block', () => {
   it('a HALF-filled advanced pair does NOT take over (falls back to the server address)', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     await fillSimpleForm(SERVER_ADDRESS, 'good-token');
     await expandAdvanced();
@@ -1296,6 +1416,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('数据与同步');
 
     // The stored pair is pre-filled (so 断开 → 重连 still needs only a token).
     await expandAdvanced();
@@ -1337,6 +1458,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('数据与同步');
 
     fireEvent.changeText(screen.getByPlaceholderText(TOKEN_PLACEHOLDER), 'fresh-token');
     await flush();
@@ -1356,6 +1478,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     // The connection string carries BOTH halves — the address input stays empty.
     await fillSimpleForm('', `${SERVER_ADDRESS}|abc123`);
@@ -1372,6 +1495,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     await fillSimpleForm(
       '',
@@ -1390,6 +1514,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     // Not a connection string → the field is read as a plain owner token,
     // and the server address comes from the address input as before.
@@ -1405,6 +1530,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     await fillSimpleForm('', `${SERVER_ADDRESS}|wrong-token`);
     await pressConnect();
@@ -1419,6 +1545,7 @@ describe('settings cloud-sync block', () => {
 
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSyncSetup();
 
     // `|tok` is not a connection string (no address), so it is read as a
     // BARE token — and the address comes from the address input.
@@ -1444,6 +1571,7 @@ describe('settings notifications block (issue #45)', () => {
   it('undetermined (native) → 等待系统授权, and offers manual request button', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('通知与声音');
 
     expect(screen.getByText('等待系统授权')).toBeTruthy();
     expect(screen.getByRole('button', { name: '开启通知' })).toBeTruthy();
@@ -1460,6 +1588,7 @@ describe('settings notifications block (issue #45)', () => {
     });
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('通知与声音');
 
     expect(screen.getByText('已开启')).toBeTruthy();
     expect(screen.getByText(/稍后、日历与习惯提醒会按时送达/)).toBeTruthy();
@@ -1476,6 +1605,7 @@ describe('settings notifications block (issue #45)', () => {
     reportReminderDeliveryFailure('rem-web', new Error('browser refused'));
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('通知与声音');
 
     expect(screen.getByText(/最近一次提醒发送失败/)).toBeTruthy();
   });
@@ -1489,6 +1619,7 @@ describe('settings notifications block (issue #45)', () => {
     });
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('通知与声音');
 
     expect(screen.getByText('系统权限未开启')).toBeTruthy();
     expect(screen.getByText(/但不会按时送达/)).toBeTruthy();
@@ -1507,6 +1638,7 @@ describe('settings notifications block (issue #45)', () => {
     });
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('通知与声音');
 
     expect(screen.getByText('等待系统授权')).toBeTruthy();
     expect(screen.getByRole('button', { name: '开启通知' })).toBeTruthy();
@@ -1524,6 +1656,7 @@ describe('settings cloud-sync status card (issue #22)', () => {
     mockAuth.storedConfig = { ...VALID_CONFIG };
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('数据与同步');
   }
 
   it('connected and idle → 已同步, with 立即同步 available (AC1)', async () => {
@@ -1602,6 +1735,7 @@ describe('settings habit reminders block', () => {
   it('renders habit check-in reminder card and shows all-day moment picker when habits are empty', async () => {
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('通知与声音');
 
     expect(screen.getByText('习惯打卡提醒')).toBeTruthy();
     expect(screen.getByText('全天习惯提醒时刻')).toBeTruthy();
@@ -1616,6 +1750,7 @@ describe('calendar import entry follows READ capability (#100 R1)', () => {
     mockCalendarImportSupported.value = false;
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('通知与声音');
 
     // The write switch is available (jest runs as iOS) …
     expect(screen.getByText('写入系统日历')).toBeTruthy();
@@ -1628,6 +1763,7 @@ describe('calendar import entry follows READ capability (#100 R1)', () => {
     mockCalendarImportSupported.value = true;
     renderRouter('app', { initialUrl: '/(tabs)/settings' });
     await flush();
+    await openSection('通知与声音');
 
     expect(screen.getByText('导入系统日历忙碌时间')).toBeTruthy();
     expect(screen.queryByText('当前平台可以写入系统日历，但暂不支持读取外部日程。')).toBeNull();
