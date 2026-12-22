@@ -750,6 +750,53 @@ export async function skipAction(
   });
 }
 
+type SnoozeTarget = {
+  actionKind: ActionKind;
+  actionId: string;
+  now: Date;
+};
+
+type SnoozeInput = SnoozeTarget & {
+  snoozedUntil: Date;
+  /** Present when editing an existing snooze from Now. */
+  expectedUntil?: string;
+};
+
+// An open picker can outlive a restore or reschedule on another device.
+function checkSnoozeTarget(current: string | null, expected: string | undefined): void {
+  if (expected !== undefined && current !== expected) {
+    throw new ValidationNextdoError('action.snooze-changed', 'Snooze time has changed');
+  }
+}
+
+/** Lift only the selected snooze. Preserve the action and unrelated reminders. */
+export async function cancelSnooze(
+  db: NextdoDb,
+  args: SnoozeTarget & { expectedUntil: string },
+): Promise<void> {
+  const { actionKind, actionId, expectedUntil, now } = args;
+  const updated_at = toIso(now);
+  await db.transaction().execute(async (tx) => {
+    const row = await loadActionRow(tx, actionKind, actionId);
+    assertActionOpen(actionKind, row);
+    checkSnoozeTarget(row.snoozed_until, expectedUntil);
+    await tx
+      .updateTable(ACTION_TABLES[actionKind])
+      .set({ snoozed_until: null, updated_at })
+      .where('id', '=', actionId)
+      .execute();
+    await tx
+      .updateTable('reminders')
+      .set({ state: 'cancelled', updated_at })
+      .where('action_kind', '=', actionKind)
+      .where('action_id', '=', actionId)
+      .where('fires_at', '=', expectedUntil)
+      .where('state', '=', 'scheduled')
+      .where('deleted_at', 'is', null)
+      .execute();
+  });
+}
+
 /**
  * Snooze: sets snoozedUntil + lastSnoozedAt, resets consecutiveSkips,
  * cancels the action's still-scheduled Reminders, and creates the matching
@@ -759,14 +806,14 @@ export async function skipAction(
  */
 export async function snoozeAction(
   db: NextdoDb,
-  args: { actionKind: ActionKind; actionId: string; snoozedUntil: Date; now: Date },
+  args: SnoozeInput,
 ): Promise<void> {
   await db.transaction().execute((tx) => snoozeActionInTransaction(tx, args));
 }
 
 export async function snoozeActionInTransaction(
   db: Transaction<Database>,
-  args: { actionKind: ActionKind; actionId: string; snoozedUntil: Date; now: Date },
+  args: SnoozeInput,
 ): Promise<void> {
   const { actionKind, actionId, snoozedUntil, now } = args;
   const nowIso = toIso(now);
@@ -774,6 +821,7 @@ export async function snoozeActionInTransaction(
   const table = ACTION_TABLES[actionKind];
   const row = await loadActionRow(db, actionKind, actionId);
   assertActionOpen(actionKind, row);
+  checkSnoozeTarget(row.snoozed_until, args.expectedUntil);
   const reminder = snoozeReminderSpec(snoozedUntil);
   await db
     .updateTable(table)

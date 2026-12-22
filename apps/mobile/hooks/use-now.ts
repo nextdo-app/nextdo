@@ -1,7 +1,7 @@
 /**
  * The Now screen's recommendation (design.md §4.1 — extended from the
  * scaffold vertical slice): pool → engine → the ONE action, PLUS the
- * ranked eligible list ("稍后 N 个可执行事项"), the filtered-out list with
+ * ranked alternatives, scheduled snoozes, the filtered-out list with
  * rules (explainable empty state), and the re-clarify candidates.
  *
  * The engine context is the user's persisted setting
@@ -35,6 +35,11 @@ export interface NowEligible {
   reasons: Reason[];
 }
 
+export interface NowSnoozed {
+  action: CandidateAction;
+  until: string;
+}
+
 export interface NowFiltered {
   action: CandidateAction;
   rule: FilterRuleId;
@@ -51,9 +56,11 @@ export interface NowData {
   score: number;
   /** Score + eligibility reasons — the screen shows the top three. */
   reasons: Reason[];
-  /** Hard-filter survivors, ranked — backs "换一个" and the "稍后" list. */
+  /** Hard-filter survivors, ranked — backs "换一个" and the alternatives. */
   eligible: NowEligible[];
-  /** Exclusions + the rule — the explainable "all filtered" empty state. */
+  /** Snoozes are shown once, in reminder order, separate from other filters. */
+  snoozed: NowSnoozed[];
+  /** Other exclusions + the rule — the explainable "all filtered" empty state. */
   filtered: NowFiltered[];
   /** Candidates with consecutiveSkips ≥ RECLARIFY_THRESHOLD. */
   needsReclarify: NowNeedsReclarify[];
@@ -107,12 +114,18 @@ export function useNow(context?: EngineContextSettings | null): UseNowResult {
       })
       .filter((entry): entry is NowEligible => entry !== null);
 
-    const filtered: NowFiltered[] = output.filtered
-      .map((entry) => {
-        const action = pick(entry.actionId);
-        return action === undefined ? null : { action, rule: entry.rule };
-      })
-      .filter((entry): entry is NowFiltered => entry !== null);
+    const filtered: NowFiltered[] = [];
+    const snoozed: NowSnoozed[] = [];
+    for (const { actionId, rule } of output.filtered) {
+      const action = pick(actionId);
+      if (!action) continue;
+      if (rule === 'snoozed' && action.snoozedUntil !== undefined) {
+        snoozed.push({ action, until: action.snoozedUntil });
+      } else {
+        filtered.push({ action, rule });
+      }
+    }
+    snoozed.sort((a, b) => Date.parse(a.until) - Date.parse(b.until));
 
     const needsReclarify: NowNeedsReclarify[] = output.needsReclarify
       .map((entry) => {
@@ -129,6 +142,7 @@ export function useNow(context?: EngineContextSettings | null): UseNowResult {
       score: recommendedScored?.score ?? 0,
       reasons: recommendedScored?.reasons ?? [],
       eligible,
+      snoozed,
       filtered,
       needsReclarify,
       poolEmpty: pool.actions.length === 0,

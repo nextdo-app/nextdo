@@ -53,6 +53,7 @@ export type {
 export {
   addNextAction,
   archiveActionToSomeday,
+  cancelSnooze,
   completeAction,
   getActionDetails,
   listCompletedActions,

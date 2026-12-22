@@ -682,6 +682,7 @@ describe('Project detail', () => {
 
     await waitFor(() => expect(screen.getByText('保存失败，请重试')).toBeTruthy());
     expect(screen.getByText('稍后提醒')).toBeTruthy();
+    expect(screen.queryByText(/snooze rejected/)).toBeNull();
     expect(actionReads.count).toBe(baseline);
     expect(mockedSnoozeAction).toHaveBeenCalledWith(
       expect.anything(),

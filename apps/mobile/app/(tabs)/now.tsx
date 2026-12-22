@@ -49,6 +49,7 @@ import { formatLocalDateTime } from '@/lib/format';
 import { focusHref } from '@/lib/action-links';
 import { clarifyHrefWithSchedule } from '@/lib/capture-link';
 import { QuickCaptureModal } from '@/components/quick-capture-modal';
+import { SnoozedActions } from '@/components/snoozed-actions';
 import { SnoozeSheet } from '@/components/snooze-sheet';
 import { useSwipeReveal } from '@/hooks/use-swipe-reveal';
 import { DeadlineChip } from '@/components/deadline-chip';
@@ -935,7 +936,7 @@ export default function NowScreen() {
   const { settings, update, error: settingsError } = useEngineContextSettings();
   const { data, error, calendarImportError } = useNow(settings);
   const { skip, error: skipError } = useSkipAction();
-  const { snooze, error: snoozeError } = useSnoozeAction();
+  const { snooze, restore, error: snoozeError } = useSnoozeAction();
   const { trash, error: trashError } = useTrashAction();
   const { archive, error: archiveError } = useArchiveAction();
   const { complete, error: completeError } = useCompleteAction();
@@ -954,7 +955,11 @@ export default function NowScreen() {
   );
 
   const projectTitles = useProjectTitles();
-  const [snoozeTarget, setSnoozeTarget] = useState<{ kind: CandidateKind; id: string } | null>(null);
+  const [snoozeTarget, setSnoozeTarget] = useState<{
+    kind: CandidateKind;
+    id: string;
+    until?: string;
+  } | null>(null);
   const [editingAction, setEditingAction] = useState<NextAction | null>(null);
   /** Issue #95: calendar actions edit through their own modal (title, start,
    *  estimate, deadline, note) — the next-action modal owns different fields. */
@@ -1042,7 +1047,7 @@ export default function NowScreen() {
   // ranking signal.
   const primaryReasonIndex = displayReasons.findIndex((reason) => reason.type === 'score');
 
-  const totalCount = eligible.length + (data?.filtered.length ?? 0);
+  const totalCount = eligible.length + (data?.filtered.length ?? 0) + (data?.snoozed.length ?? 0);
   const totalEst = useMemo(
     () => eligible.reduce((sum, entry) => sum + entry.action.estMinutes, 0),
     [eligible],
@@ -1568,21 +1573,37 @@ export default function NowScreen() {
                     }}
                   />
                 </>
-              ) : (
+              ) : data.filtered.length > 0 ? (
                 <Card variant="outlined" className="items-center p-6">
                   <Text className="font-sans text-base font-semibold text-ink dark:text-ink-dark">
-                    没有任何适合当前可用时间的行动
+                    {data.filtered.every(({ rule }) => rule === 'too-long')
+                      ? '没有任何适合当前可用时间的行动'
+                      : '暂时没有可执行的行动'}
                   </Text>
-                  <Text className="mt-1 font-sans text-xs text-muted dark:text-muted-dark">
-                    试试调整可用时间。
-                  </Text>
-                  {data.filtered.length > 0 ? (
-                    <View className="mt-4 w-full border-t border-border/40 pt-3 dark:border-border-dark/40">
-                      <FilteredActions entries={data.filtered} onEdit={handleEdit} />
-                    </View>
+                  {data.filtered.some(({ rule }) => rule === 'too-long') ? (
+                    <Text className="mt-1 font-sans text-xs text-muted dark:text-muted-dark">
+                      试试调整可用时间。
+                    </Text>
                   ) : null}
+                  <View className="mt-4 w-full border-t border-border/40 pt-3 dark:border-border-dark/40">
+                    <FilteredActions entries={data.filtered} onEdit={handleEdit} />
+                  </View>
                 </Card>
-              )}
+              ) : null}
+
+              {data.snoozed.length > 0 ? (
+                <SnoozedActions
+                  entries={data.snoozed}
+                  now={now}
+                  onRestore={({ action, until }) =>
+                    restore({ actionKind: action.kind, actionId: action.id, expectedUntil: until })
+                  }
+                  onReschedule={({ action, until }) =>
+                    setSnoozeTarget({ kind: action.kind, id: action.id, until })
+                  }
+                  onComplete={handleComplete}
+                />
+              ) : null}
 
               {/* Compact stats line — hidden when every candidate was filtered:
                   0/N · 0 分钟 · 轻 would be noise, not a summary. The wide
@@ -1685,6 +1706,7 @@ export default function NowScreen() {
 
       <SnoozeSheet
         open={snoozeTarget !== null}
+        currentUntil={snoozeTarget?.until}
         now={now}
         onClose={() => setSnoozeTarget(null)}
         onSelect={async (target) => {
@@ -1693,6 +1715,7 @@ export default function NowScreen() {
             actionKind: snoozeTarget.kind,
             actionId: snoozeTarget.id,
             snoozedUntil: target,
+            expectedUntil: snoozeTarget.until,
           });
         }}
       />

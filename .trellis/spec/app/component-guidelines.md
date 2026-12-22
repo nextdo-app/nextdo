@@ -84,6 +84,14 @@
 
 ## Snooze Save and Retry
 
+- On 「现在」, show snoozed pool actions once in a separate 「稍后行动」 section
+  ordered by local reminder time. Keep them out of the generic filter list.
+  When all candidates are snoozed, omit the suggestion to adjust available time.
+- 「立即恢复」 removes the snooze and re-evaluates normal eligibility. 「修改时间」
+  opens the shared sheet with the existing reminder as the custom picker seed.
+  「完成」 uses the same completion flow as the recommendation, including habit
+  window confirmation. See [reminder semantics](../domain/domain-model.md#reminder-proposal-8--mvp-required).
+
 - **Scope:** Both Now and project detail use the same `SnoozeSheet` save flow.
 - **Signature:** `onSelect(target: Date): Promise<boolean>` returns the local
   transaction result. Only `true` closes the sheet; project reloads are also

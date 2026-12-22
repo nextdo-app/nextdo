@@ -999,3 +999,20 @@ Topics: [.trellis/spec/project/quality-guidelines.md](../../spec/project/quality
 ### Git Commits
 
 (No associated commits)
+
+
+## Session 107: 现在页单列稍后行动，支持提前恢复和修改时间
+<!-- trellis-session: v=3 fp=2746977ec0920c37 -->
+
+**Date**: 2026-12-22
+**Task**: 现在页单列稍后行动，支持提前恢复和修改时间
+**Branch**: `fix/now-snoozed`
+
+### Summary
+
+确认「稍后行动」单独显示提醒时间，支持立即恢复、改时和完成。恢复后按现有条件重新判断是否可执行。
+Topics: [.trellis/spec/app/component-guidelines.md](../../spec/app/component-guidelines.md)
+
+### Git Commits
+
+(No associated commits)

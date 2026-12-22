@@ -166,7 +166,8 @@ jest.mock('@nextdo/db', () => {
       if (calendarUpdateCalls.shouldFail) throw new Error('calendar write failed');
       return action;
     },
-    snoozeAction: async () => undefined,
+    snoozeAction: jest.fn(async () => undefined),
+    cancelSnooze: jest.fn(async () => undefined),
     trashAction: async (_db: unknown, args: unknown) => {
       trashCalls.count += 1;
       trashCalls.args.push(args);
@@ -699,6 +700,63 @@ describe('Now screen', () => {
     await waitFor(() => expect(screen.queryByText('资料库')).toBeNull());
     // The completed-actions entry is unaffected by this preference.
     expect(screen.getByText('已完成行动')).toBeTruthy();
+  });
+
+  it('shows only the snooze section when all actions are snoozed, and restores through the live pool', async () => {
+    const snoozedUntil = '2099-04-01T09:00:00.000Z';
+    const action = nextAction({ id: 'later', title: '整理回执' });
+    setPool([{ ...action, snoozedUntil }]);
+    renderRouter('app', { initialUrl: '/(tabs)/now' });
+    await waitFor(() => expect(screen.getByText('稍后行动')).toBeTruthy());
+    expect(screen.getByText(/下一步行动 · .* 提醒/)).toBeTruthy();
+    expect(screen.queryByText('试试调整可用时间。')).toBeNull();
+    expect(screen.queryByText('被过滤的事项：')).toBeNull();
+    const { cancelSnooze } = jest.requireMock('@nextdo/db') as { cancelSnooze: jest.Mock };
+    cancelSnooze.mockRejectedValueOnce(new Error('write failed'));
+    const restore = () => fireEvent.press(screen.getByRole('button', { name: '立即恢复：整理回执' }));
+    restore();
+    await waitFor(() => expect(screen.getByText('恢复失败，请重试')).toBeTruthy());
+    cancelSnooze.mockImplementationOnce(async () => {
+      // The mock watch publishes its new identity on the next screen render.
+      setPool([action]);
+      bumpPoolWatch();
+    });
+    restore();
+    await waitFor(() => expect(screen.queryByText('恢复失败，请重试')).toBeNull());
+    expect(cancelSnooze).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+      actionKind: 'next', actionId: 'later', expectedUntil: snoozedUntil,
+    }));
+    await waitFor(() => expect(screen.getByText('开始')).toBeTruthy());
+    expect(screen.queryByText('稍后行动')).toBeNull();
+  });
+
+  it('orders snoozes separately alongside eligible and blocked actions, targeting the right row', async () => {
+    const until = '2099-04-01T09:00:00.000Z';
+    setPool([
+      nextAction({ id: 'later', title: '整理回执', snoozedUntil: '2099-04-02T09:00:00.000Z' }),
+      nextAction({ title: '现在能做' }),
+      nextAction({ title: '等反馈', dependencyDone: false }),
+      calendarAction({ snoozedUntil: until }),
+    ]);
+    renderRouter('app', { initialUrl: '/(tabs)/now' });
+    await waitFor(() => expect(screen.getByText('稍后行动')).toBeTruthy());
+    expect(screen.getByText('现在能做')).toBeTruthy();
+    expect(screen.getByText(/等反馈 — 依赖的行动未完成/)).toBeTruthy();
+    expect(screen.queryByText(/已稍后，未到提醒时间/)).toBeNull();
+    expect(screen.getAllByLabelText(/^立即恢复：/).map((button) => button.props.accessibilityLabel))
+      .toEqual(['立即恢复：周会', '立即恢复：整理回执']);
+    fireEvent.press(screen.getByLabelText('修改时间：周会'));
+    expect(screen.getByText('修改提醒时间')).toBeTruthy();
+    fireEvent.press(screen.getByText('10 分钟后'));
+    await waitFor(() => expect(screen.queryByText('修改提醒时间')).toBeNull());
+    const { snoozeAction } = jest.requireMock('@nextdo/db') as { snoozeAction: jest.Mock };
+    expect(snoozeAction).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+      actionKind: 'calendar', actionId: 'c-1', expectedUntil: until, snoozedUntil: expect.any(Date),
+    }));
+    fireEvent.press(screen.getByLabelText('完成行动：整理回执'));
+    await waitFor(() => expect(completeCalls.args[0]).toMatchObject({
+      actionKind: 'next', actionId: 'later',
+    }));
   });
 
   it('an all-filtered pool explains why (rule labels, Chinese)', async () => {
