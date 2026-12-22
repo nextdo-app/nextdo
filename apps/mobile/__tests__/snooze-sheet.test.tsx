@@ -16,6 +16,25 @@ function renderSheet(onSelect: jest.Mock = jest.fn(async () => true), onClose: j
 }
 
 describe('SnoozeSheet', () => {
+  it('opens a reschedule at the selected action’s existing reminder time', async () => {
+    const target = new Date(2026, 8, 23, 14, 30);
+    const onSelect = jest.fn(async () => true);
+    render(
+      <SnoozeSheet
+        open
+        now={NOW}
+        currentUntil={target.toISOString()}
+        onSelect={onSelect}
+        onClose={jest.fn()}
+      />,
+    );
+    expect(screen.getByText('当前提醒：明天 14:30')).toBeTruthy();
+    fireEvent.press(screen.getByText('自定义时间'));
+    fireEvent.press(screen.getByRole('button', { name: '分钟 45' }));
+    fireEvent.press(screen.getByRole('button', { name: '确定' }));
+    await waitFor(() => expect(onSelect).toHaveBeenCalledWith(new Date(2026, 8, 23, 14, 45)));
+  });
+
   it('shows exactly one common option (10 分钟后) + the custom row', () => {
     renderSheet();
     expect(screen.getByText('稍后提醒')).toBeTruthy();

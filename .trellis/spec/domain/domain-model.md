@@ -140,7 +140,7 @@ A single concrete step (Proposal §5.3: "运行 baseline A", never "完成论文
   `windowDays?: number[]` (0=Sunday … 6=Saturday, device-local weekday; undefined =
   every day) — for actions only doable in a daily window, e.g. "工作日 09:00–17:00
   联系客服" = `windowDays: [1,2,3,4,5]`, `windowStart "09:00"`, `windowEnd "17:00"`,
-- `snoozedUntil?` (ISO datetime; set/cleared only by the snooze transaction),
+- `snoozedUntil?` (ISO datetime; set by snooze, cleared on cancellation, completion or reopen),
   `lastSnoozedAt?` (set by the snooze transaction; feeds the engine's `waiting-time`),
 - `consecutiveSkips: number`, `lastSkippedAt?` (semantics in Next Action Engine),
 - `status: "open" | "done"` (**`done → open` is legal** — the user-initiated restore of
@@ -444,9 +444,15 @@ enable carry-over or rewrite existing completed habits while editing history.
 - Delivery is best-effort local notification (expo-notifications, scheduled at creation
   and re-armed on foreground). The `Reminder` row is the source of truth; a missed
   delivery surfaces as "due" on the Now screen.
-- Snooze is a **DB-only** state: the snooze transaction sets
-  `snoozedUntil` (+ creates the `Reminder`) and no copy of it exists in UI state.
-- **Snooze presets (Proposal §8)** — named constants in core, resolved against
+- Snooze is a **DB-only** state. The transaction sets `snoozedUntil` and
+  reconciles a single reminder. The sheet offers 10 minutes or a custom local
+  time. The Now list derives from the engine's `snoozed` exclusions.
+- `cancelSnooze` clears `snoozedUntil` and cancels only the scheduled reminder
+  matching that action, kind and instant, in one transaction. It preserves
+  `lastSnoozedAt` and does not create a completion. Both restore and reschedule
+  from the list check the live open row against the displayed snooze time so
+  a stale selection cannot overwrite a synced change.
+- **Snooze presets (Proposal §8)** — core helpers (the sheet uses only `10m` plus custom time), resolved against
   `now` (device-local):
   | preset | target |
   |--------|--------|

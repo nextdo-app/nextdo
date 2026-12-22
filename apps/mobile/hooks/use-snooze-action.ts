@@ -8,9 +8,10 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import { usePowerSync } from '@powersync/react';
-import { snoozeAction, wrapDb, type ActionKind } from '@nextdo/db';
-import { logger } from '@nextdo/core';
+import { cancelSnooze, snoozeAction, wrapDb, type ActionKind } from '@nextdo/db';
+import { logger, NextdoError } from '@nextdo/core';
 import { maybeRequestNotificationPermission } from '@/lib/reminders/permission';
+import { errorMessage } from '@/lib/error-messages';
 import { useAppClock } from './use-app-clock';
 
 export interface SnoozeArgs {
@@ -18,9 +19,13 @@ export interface SnoozeArgs {
   actionId: string;
   /** The snooze target (device-local Date from lib/snooze-options). */
   snoozedUntil: Date;
+  expectedUntil?: string;
 }
 
+type RestoreArgs = Pick<SnoozeArgs, 'actionKind' | 'actionId'> & { expectedUntil: string };
+
 export interface UseSnoozeActionResult {
+  restore: (args: RestoreArgs) => Promise<boolean>;
   snooze: (args: SnoozeArgs) => Promise<boolean>;
   error: string | null;
 }
@@ -44,12 +49,27 @@ export function useSnoozeAction(): UseSnoozeActionResult {
         return true;
       } catch (err: unknown) {
         logger.error('snooze action failed', err instanceof Error ? err : new Error(String(err)));
-        setError(err instanceof Error ? err.message : String(err));
+        setError(err instanceof NextdoError ? errorMessage(err) : '提醒时间未保存，请重试');
         return false;
       }
     },
     [db, now],
   );
 
-  return { snooze, error };
+  const restore = useCallback(
+    async (args: RestoreArgs): Promise<boolean> => {
+      try {
+        await cancelSnooze(db, { ...args, now });
+        setError(null);
+        return true;
+      } catch (err: unknown) {
+        logger.error('cancel snooze failed', err instanceof Error ? err : new Error(String(err)));
+        setError(err instanceof NextdoError ? errorMessage(err) : '恢复失败，请重试');
+        return false;
+      }
+    },
+    [db, now],
+  );
+
+  return { snooze, restore, error };
 }

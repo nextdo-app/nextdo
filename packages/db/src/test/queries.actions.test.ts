@@ -10,6 +10,7 @@ import { toIso, ulid, type NextAction, type Value } from '@nextdo/core';
 import {
   addNextAction,
   archiveActionToSomeday,
+  cancelSnooze,
   completeAction,
   listCompletedActions,
   listNextActions,
@@ -799,6 +800,57 @@ describe('skipAction', () => {
     } finally {
       await close();
     }
+  });
+});
+
+describe('cancelSnooze', () => {
+  const now = FIXTURE_NOW;
+  const target = new Date(now.getTime() + 3600_000);
+  const expectedUntil = toIso(target);
+
+  it.each([
+    ['next', A.a],
+    ['calendar', C.soon],
+    ['habit', fixtureHabitDayId(H.today, 0)],
+  ] as const)('restores an open %s and cancels its snooze without completing it', async (actionKind, actionId) => {
+    const { db } = await open(true);
+    const args = { actionKind, actionId, now };
+    await snoozeAction(db, { ...args, snoozedUntil: target });
+    const [reminder] = await listScheduledRemindersFor(db, actionKind, actionId);
+    expect(reminder).toBe(expectedUntil);
+    await cancelSnooze(db, { ...args, expectedUntil });
+    const pool = await queryEnginePool(db, now);
+    const restored = pool.actions.find((action) => action.id === actionId);
+    expect(restored).toBeDefined();
+    expect(restored?.snoozedUntil).toBeUndefined();
+    expect(await listScheduledRemindersFor(db, actionKind, actionId)).toEqual([]);
+  });
+
+  it('leaves reminders for other times intact and rejects a stale restore or edit', async () => {
+    const { db } = await open(true);
+    const args = { actionKind: 'next' as const, actionId: A.snoozed, now, expectedUntil };
+    const later = new Date(now.getTime() + 7200_000);
+    await snoozeAction(db, { ...args, snoozedUntil: later });
+    await expect(cancelSnooze(db, args)).rejects.toMatchObject({ code: 'action.snooze-changed' });
+    await expect(snoozeAction(db, { ...args, snoozedUntil: target })).rejects.toMatchObject({
+      code: 'action.snooze-changed',
+    });
+    const scheduled = () => listScheduledRemindersFor(db, 'next', A.snoozed);
+    expect(await scheduled()).toEqual([toIso(later)]);
+    await db.updateTable('reminders').set({ state: 'scheduled' }).where('id', '=', R.snooze).execute();
+    await cancelSnooze(db, { ...args, expectedUntil: toIso(later) });
+    expect(await scheduled()).toEqual([expectedUntil]);
+  });
+
+  it('refuses to change completed or deleted actions', async () => {
+    const { db } = await open(true);
+    const args = { actionKind: 'next' as const, now, expectedUntil };
+    await expect(cancelSnooze(db, { ...args, actionId: A.done })).rejects.toMatchObject({
+      code: 'action.not-open',
+    });
+    await expect(cancelSnooze(db, { ...args, actionId: A.trashed })).rejects.toMatchObject({
+      code: 'action.not-found',
+    });
   });
 });
 

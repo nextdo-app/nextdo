@@ -78,3 +78,13 @@ export function formatDueLabel(iso: string | null, now: Date): string {
   if (key === localDayKeyOffset(now, 1)) return '明天';
   return `${date.getMonth() + 1}月${date.getDate()}日`;
 }
+
+/** Same local time label in the Now list and the snooze picker. */
+export function formatSnoozeTime(target: Date, now: Date): string {
+  const iso = target.toISOString();
+  const day = formatDueLabel(iso, now);
+  if (target.getFullYear() !== now.getFullYear() && day !== '明天') {
+    return formatLocalDateTime(iso);
+  }
+  return `${day} ${hhmm(target)}`;
+}

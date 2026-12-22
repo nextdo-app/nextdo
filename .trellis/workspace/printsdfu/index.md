@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 106
-- **Last Active**: 2026-12-19
+- **Total Sessions**: 107
+- **Last Active**: 2026-12-22
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~1001 | Active |
+| `journal-2.md` | ~1018 | Active |
 | `journal-1.md` | ~1990 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 107 | 2026-12-22 | 现在页单列稍后行动，支持提前恢复和修改时间 | - | `fix/now-snoozed` |
 | 106 | 2026-12-19 | 本地发布文件保留范围 | - | `main` |
 | 105 | 2026-12-19 | 统一 Nextdo 发布版本 | `71c548a` | `main` |
 | 104 | 2026-12-04 | 二级页面 UI 优化：习惯打卡格、周回顾分段控件、分组列表、等待表单折叠 | - | `main` |

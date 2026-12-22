@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { logger } from '@nextdo/core';
+import { formatSnoozeTime } from '@/lib/format';
 import { useAppInsets } from '@/lib/use-app-insets';
 import { Button } from '@nextdo/ui';
 import { DateTimePicker } from '@/components/datetime-picker';
@@ -28,29 +29,10 @@ export interface SnoozeSheetProps {
   now: Date;
   onSelect: (target: Date) => Promise<boolean>;
   onClose: () => void;
+  currentUntil?: string;
 }
 
-function formatTargetTime(target: Date, now: Date): string {
-  const sameDay =
-    target.getFullYear() === now.getFullYear() &&
-    target.getMonth() === now.getMonth() &&
-    target.getDate() === now.getDate();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const hhmm = `${pad(target.getHours())}:${pad(target.getMinutes())}`;
-  if (sameDay) return `今天 ${hhmm}`;
-
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const isTomorrow =
-    target.getFullYear() === tomorrow.getFullYear() &&
-    target.getMonth() === tomorrow.getMonth() &&
-    target.getDate() === tomorrow.getDate();
-  if (isTomorrow) return `明天 ${hhmm}`;
-
-  return `${target.getMonth() + 1}月${target.getDate()}日 ${hhmm}`;
-}
-
-export function SnoozeSheet({ open, now, onSelect, onClose }: SnoozeSheetProps) {
+export function SnoozeSheet({ open, now, onSelect, onClose, currentUntil }: SnoozeSheetProps) {
   const insets = useAppInsets();
   const bottomPadding = Math.max(insets.bottom, 16);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -65,11 +47,11 @@ export function SnoozeSheet({ open, now, onSelect, onClose }: SnoozeSheetProps) 
   useEffect(() => {
     if (open) {
       setPickerOpen(false);
-      setPickerValue('');
+      setPickerValue(currentUntil ? toLocalDateTimeString(new Date(currentUntil)) : '');
       setError(null);
       setSelectedTarget(null);
     }
-  }, [open]);
+  }, [open, currentUntil]);
 
   const common = commonSnoozeOption(now);
 
@@ -130,10 +112,10 @@ export function SnoozeSheet({ open, now, onSelect, onClose }: SnoozeSheetProps) 
               <View className="flex-row items-center justify-between pb-1">
                 <View className="gap-0.5">
                   <Text className="font-sans text-lg font-bold text-ink dark:text-ink-dark">
-                    稍后提醒
+                    {currentUntil ? '修改提醒时间' : '稍后提醒'}
                   </Text>
                   <Text className="font-sans text-xs text-muted dark:text-muted-dark">
-                    选择何时重新提醒
+                    {currentUntil ? `当前提醒：${formatSnoozeTime(new Date(currentUntil), now)}` : '选择何时重新提醒'}
                   </Text>
                 </View>
                 <Pressable
@@ -154,7 +136,7 @@ export function SnoozeSheet({ open, now, onSelect, onClose }: SnoozeSheetProps) 
                 {/* 10 分钟后 shortcut card */}
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`${common.label}（${formatTargetTime(common.target, now)}）`}
+                  accessibilityLabel={`${common.label}（${formatSnoozeTime(common.target, now)}）`}
                   accessibilityState={{ disabled: saving }}
                   disabled={saving}
                   className="flex-row items-center justify-between rounded-2xl border border-border/70 bg-surface-container/40 p-4 active:bg-surface-container/80 dark:border-border-dark/70 dark:bg-surface-container-dark/40 dark:active:bg-surface-container-dark/80"
@@ -175,7 +157,7 @@ export function SnoozeSheet({ open, now, onSelect, onClose }: SnoozeSheetProps) 
                   </View>
                   <View className="rounded-full border border-accent/25 bg-accent/10 px-3 py-1.5 dark:border-accent-dark/30 dark:bg-accent-dark/15">
                     <Text className="font-sans text-xs font-bold text-accent dark:text-accent-dark">
-                      {formatTargetTime(common.target, now)}
+                      {formatSnoozeTime(common.target, now)}
                     </Text>
                   </View>
                 </Pressable>
@@ -213,7 +195,7 @@ export function SnoozeSheet({ open, now, onSelect, onClose }: SnoozeSheetProps) 
               {selectedTarget !== null ? (
                 <View className="gap-2">
                   <Text className="font-sans text-sm text-muted dark:text-muted-dark">
-                    提醒时间：{formatTargetTime(selectedTarget, now)}
+                    提醒时间：{formatSnoozeTime(selectedTarget, now)}
                   </Text>
                   {saving ? (
                     <Text accessibilityLiveRegion="polite" className="font-sans text-sm text-muted dark:text-muted-dark">
