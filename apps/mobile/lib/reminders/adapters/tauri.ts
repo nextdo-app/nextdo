@@ -10,7 +10,7 @@
  *
  * - Desktop has NO native scheduling: the plugin's `show()` is
  *   immediate-only and the `schedule` field is deserialized and never
- *   read. Delivery = the hook's 30 s tick + this adapter's `fireNow`
+ *   read. Delivery = the hook's deadline + this adapter's `fireNow`
  *   (grace window in `reminder-scheduler.ts`). **The reminder never
  *   fires while the app is closed** — the v1 desktop limitation
  *   (documented; the Now screen shows the overdue action instead).
@@ -54,7 +54,7 @@ const FIRED_IDS_MAX = 500;
 /**
  * Failure-warning throttle (per reminder id): a persistently failing send
  * (e.g. notifications disabled in macOS Settings) would otherwise log once
- * per 30 s tick for the whole 5 min grace window.
+ * per 30 s retry for the whole 5 min grace window.
  */
 const FAILURE_LOG_GAP_MS = 60_000;
 
@@ -165,6 +165,12 @@ export function createTauriAdapter(): DeliveryAdapter {
           const nowMs = Date.now();
           const last = lastFailureLoggedAt.get(item.row.id);
           if (last === undefined || nowMs - last >= FAILURE_LOG_GAP_MS) {
+            // Failed reminders may expire without ever succeeding. Bound their
+            // diagnostic state just like the session's successful delivery set.
+            if (last === undefined && lastFailureLoggedAt.size >= FIRED_IDS_MAX) {
+              const oldest = lastFailureLoggedAt.keys().next().value;
+              if (oldest !== undefined) lastFailureLoggedAt.delete(oldest);
+            }
             lastFailureLoggedAt.set(item.row.id, nowMs);
             logger.warn(
               'tauri notify invoke failed (will retry within the grace window)',

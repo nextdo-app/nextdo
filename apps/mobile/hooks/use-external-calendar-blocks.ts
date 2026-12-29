@@ -8,7 +8,7 @@
  *
  * Refresh policy:
  *   - on mount and whenever the settings switch flips on;
- *   - every five minutes while the Now screen is mounted;
+ *   - every five minutes while the Now screen is mounted and the app is visible;
  *   - when the app returns to the foreground (the user may have just edited
  *     their calendar in another app).
  *
@@ -19,7 +19,7 @@
  * is cheap, and a stale file after a reboot would be worse than no blocks).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { startVisibleInterval } from '@/lib/visible-interval';
 import { logger, type CalendarBlock } from '@nextdo/core';
 import { listEventsForImport } from '@/lib/calendar-sync';
 import {
@@ -159,16 +159,7 @@ export function useExternalCalendarBlocks(): ExternalCalendarBlocksResult {
   // While enabled: refresh on an interval and when the app becomes active.
   useEffect(() => {
     if (!enabled) return;
-    const timer = setInterval(() => {
-      void refresh();
-    }, REFRESH_INTERVAL_MS);
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void refresh();
-    });
-    return () => {
-      clearInterval(timer);
-      subscription.remove();
-    };
+    return startVisibleInterval(() => void refresh(), REFRESH_INTERVAL_MS);
   }, [enabled, refresh]);
 
   return { blocks, error, refresh };

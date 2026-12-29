@@ -2,7 +2,7 @@
  * Integration test — the DESKTOP (tauri) delivery wiring
  * (hooks/use-reminder-delivery + lib/reminders/adapters/tauri): the
  * adapter is selected from `window.__TAURI_INTERNALS__` under
- * Platform.OS 'web', the 30 s tick runs the reconcile, a past-within-
+ * Platform.OS 'web', the deadline runs the reconcile, a past-within-
  * grace row reaches the `plugin:notification|notify` IPC command with
  * the right title/body, and the session dedupe keeps it from re-firing.
  * Also covers the hardening: a FAILED invoke is NOT marked delivered, so
@@ -141,7 +141,36 @@ describe('desktop (tauri) delivery wiring', () => {
     expect(getDeliveryAdapter().platform).toBe('tauri');
   });
 
-  it('the mount reconcile delivers a past-within-grace row exactly once (tick dedupe)', async () => {
+  it('only sends diagnostics when the shell opts in on loopback', async () => {
+    const host = globalThis as unknown as {
+      __NEXTDO_NOTIFY_DEBUG__?: boolean;
+      location?: { origin: string };
+      fetch?: jest.Mock;
+    };
+    const previous = { location: host.location, fetch: host.fetch };
+    const fetch = jest.fn(async () => undefined);
+    host.location = { origin: 'http://127.0.0.1:52123' };
+    host.fetch = fetch;
+    try {
+      mockRowsRef.current = [];
+      const { unmount } = renderHook(() => useReminderDelivery());
+      await flush();
+      act(() => void jest.advanceTimersByTime(3_600_000));
+      await flush();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(mockTauriInvoke).not.toHaveBeenCalledWith('calendar_permission', expect.anything());
+      unmount();
+      host.__NEXTDO_NOTIFY_DEBUG__ = true;
+      renderHook(() => useReminderDelivery());
+      await flush();
+      expect(fetch).toHaveBeenCalledWith('/__log', expect.objectContaining({ method: 'POST' }));
+    } finally {
+      delete host.__NEXTDO_NOTIFY_DEBUG__;
+      Object.assign(host, previous);
+    }
+  });
+
+  it('the mount reconcile delivers a past-within-grace row exactly once', async () => {
     seedPastRow('r-tick-1');
     renderHook(() => useReminderDelivery());
     await flush();

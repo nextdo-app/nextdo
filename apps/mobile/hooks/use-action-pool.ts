@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { usePowerSync, useQuery } from '@powersync/react';
 import { poolTriggerWatchQuery, queryEnginePool, wrapDb, type EnginePool } from '@nextdo/db';
 import { logger } from '@nextdo/core';
+import { isPresentationHidden } from '@/lib/visible-interval';
 
 export interface UseActionPoolResult {
   /** The pool snapshot, or null until the first computation settles. */
@@ -37,6 +38,9 @@ export function useActionPool(now: Date): UseActionPoolResult {
   // or the db instance changes. (Data fetching, not a derived-value sync —
   // hook-guidelines Rule 3.)
   useEffect(() => {
+    // Sync continues while hidden. The foreground clock tick reads one fresh
+    // snapshot for all changes that arrived while the screen was invisible.
+    if (isPresentationHidden()) return;
     let cancelled = false;
     queryEnginePool(db, now)
       .then((result) => {

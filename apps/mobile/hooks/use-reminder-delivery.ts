@@ -6,16 +6,13 @@
  *   mount       → adapter.init (foreground handler + channels + click
  *                 listener) → first reconcile
  *   data change → powersync.onChange on the 5 reminder-relevant tables
- *                 (local writes AND sync inflow) → 1 s debounce →
+ *                 (local writes AND sync inflow) → 1 s coalescing →
  *                 reconcile
  *   foreground  → native AppState 'active' / webview 'focus' → reconcile
  *                 (AC2: after OS-persisted scheduling this is drift
  *                 protection, not the primary trigger)
- *   in-session
- *   tick        → 30 s setInterval for the platforms without OS scheduling
- *                 (tauri desktop, issue #92 plain web): future fires_at
- *                 deliver while the app/page stays open (design §4.2 —
- *                 ±35 s accuracy, PRD R3)
+ *   tauri/web   → one deadline for the next reminder, even while hidden;
+ *                 only unsuccessful deliveries retry within the grace window
  *
  * The reconcile itself is PURE (`lib/reminders/reminder-scheduler.ts`,
  * unit-tested); this hook is only the wiring.
@@ -28,7 +25,7 @@
  * Clock: the reconcile reads a FRESH Date at run time — the delivery
  * engine's own clock. This is the sanctioned exception to
  * hook-guidelines Rule 4 (which governs UI derivations from watch data):
- * the 30 s desktop tick needs sub-minute accuracy that the minute-granular
+ * in-session deadlines need sub-minute accuracy that the minute-granular
  * app clock cannot provide, and a snooze written 59 s after the last
  * minute tick must still schedule. The engine still receives `now` as a
  * parameter (the rule's real requirement).
@@ -51,7 +48,7 @@ import { inlineSnoozeTarget, type ReminderInlineAction } from '@/lib/reminders/i
 import { errorMessage } from '@/lib/error-messages';
 import { getCalendarPermission } from '@/lib/calendar-sync';
 import { calendarOwnsReminderDelivery } from '@/lib/calendar-sync/reminder-plan';
-import { computeReconcile } from '@/lib/reminders/reminder-scheduler';
+import { computeReconcile, nextReminderDeadline } from '@/lib/reminders/reminder-scheduler';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   loadNotificationSettings,
@@ -66,9 +63,9 @@ const WATCHED_TABLES = ['reminders', 'next_actions', 'calendar_actions', 'habit_
  *  table at once). */
 const ON_CHANGE_DEBOUNCE_MS = 1000;
 
-/** Design §4.2: the in-session tick (accuracy ±35 s, PRD R3) — tauri and
- *  plain web, neither of which has OS-side scheduling. */
-const IN_SESSION_TICK_MS = 30_000;
+// Bound drift after sleep / wall-clock changes (PRD R3). While a reminder is
+// pending, only compare timestamps; do not query SQLite or call the shell.
+const CLOCK_CHECK_MS = 30_000;
 
 /** R4: a notification tap lands on the Now tab. */
 const NOW_TAB_ROUTE = '/(tabs)/now';
@@ -119,31 +116,50 @@ export function useReminderDelivery(): UseReminderDeliveryResult {
   // mistake — gate every trigger until the load settles.
   const settingsReadyRef = useRef(false);
 
-  const runReconcile = useCallback((): Promise<unknown> => {
+  const wake = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const runReconcile = useCallback(function reconcile(): Promise<unknown> {
     if (!settingsReadyRef.current) return Promise.resolve();
     const mode = adapter.platform;
+    function arm(deadline: number | null) {
+      if (mode === 'native' || !settingsReadyRef.current) return;
+      clearTimeout(wake.current);
+      if (deadline === null || !masterEnabledRef.current) return;
+      const target = deadline;
+      function check() {
+        const remaining = target - new Date().getTime();
+        if (remaining <= 0) {
+          void reconcile();
+        } else {
+          wake.current = setTimeout(check, Math.min(remaining, CLOCK_CHECK_MS));
+        }
+      }
+      check();
+    }
     queueRef.current = queueRef.current
       .then(async () => {
+        if (!settingsReadyRef.current) return;
+        if (mode !== 'native' && !masterEnabledRef.current) {
+          arm(null);
+          return;
+        }
         const rows = await listScheduledReminders(db);
         const pendingIds = await adapter.listPendingIds();
         const sessionContext = adapter.sessionContext?.();
-        // The calendar channel only exists on iOS/Android (`useCalendarSync`
-        // is mounted there alone), so on any other platform the app keeps
-        // delivering even with `reminderChannel: 'calendar'`. A denied or
-        // unasked-for calendar permission also keeps the app in charge —
-        // otherwise picking the calendar channel with no access would silence
-        // reminders entirely.
+        // Skip the EventKit IPC probe for the usual app notification channel.
+        const permission = reminderChannelRef.current === 'calendar' && mode !== 'web'
+          ? await getCalendarPermission()
+          : null;
+        if (!settingsReadyRef.current) return;
         const calendarOwnsDelivery = calendarOwnsReminderDelivery({
-          platform: adapter.platform,
+          platform: mode,
           channel: reminderChannelRef.current,
-          permission: await getCalendarPermission(),
+          permission,
         });
+        const now = new Date();
         const output = computeReconcile({
           mode,
           enabled: masterEnabledRef.current && !calendarOwnsDelivery,
-          // A FRESH clock per reconcile (see the module doc — the
-          // sanctioned exception to Rule 4).
-          now: new Date(),
+          now,
           rows,
           pendingIds,
           ...(sessionContext !== undefined
@@ -164,8 +180,13 @@ export function useReminderDelivery(): UseReminderDeliveryResult {
         if (output.toSchedule.length > 0 || output.toCancel.length > 0 || output.toFireNow.length > 0) {
           await adapter.apply(output);
         }
+        if (mode !== 'native') {
+          // Re-read the session set after apply: failed sends remain eligible.
+          arm(nextReminderDeadline(rows, now, adapter.sessionContext?.().firedIds));
+        }
       })
       .catch((error: unknown) => {
+        arm(new Date().getTime() + CLOCK_CHECK_MS);
         // A failed reconcile is retried by the NEXT trigger (onChange /
         // foreground / tick) — the adapter operations are individually
         // idempotent, so nothing is left half-applied in a harmful way.
@@ -274,6 +295,7 @@ export function useReminderDelivery(): UseReminderDeliveryResult {
       }
       // Every trigger below is gated on this flag; the mount reconcile (and
       // any later poke) is the first chance to act on the stored switch.
+      if (disposed) return;
       settingsReadyRef.current = true;
       void runReconcile();
       void adapter
@@ -285,11 +307,13 @@ export function useReminderDelivery(): UseReminderDeliveryResult {
     })();
     return () => {
       disposed = true;
+      settingsReadyRef.current = false;
+      clearTimeout(wake.current);
       adapter.dispose();
     };
   }, [adapter, runReconcile, runInlineAction]);
 
-  // Data changes (local writes + sync inflow) — debounced (design §5.2).
+  // Data changes (local writes + sync inflow) — coalesced (design §5.2).
   // Every platform consumes this now: web delivery is foreground-only but a
   // new/changed reminder must still be reconciled immediately.
   useEffect(() => {
@@ -297,8 +321,10 @@ export function useReminderDelivery(): UseReminderDeliveryResult {
     const dispose = powersync.onChange(
       {
         onChange: () => {
-          if (timer !== null) clearTimeout(timer);
+          // Bound the wait even if sync keeps emitting changes continuously.
+          if (timer !== null) return;
           timer = setTimeout(() => {
+            timer = null;
             void runReconcile();
           }, ON_CHANGE_DEBOUNCE_MS);
         },
@@ -322,8 +348,14 @@ export function useReminderDelivery(): UseReminderDeliveryResult {
       const onFocus = (): void => {
         void runReconcile();
       };
+      const doc = (globalThis as { document?: typeof host & { visibilityState?: string } }).document;
+      const onVisible = () => {
+        if (doc?.visibilityState === 'visible') onFocus();
+      };
+      doc?.addEventListener?.('visibilitychange', onVisible);
       host.addEventListener?.('focus', onFocus);
       return () => {
+        doc?.removeEventListener?.('visibilitychange', onVisible);
         host.removeEventListener?.('focus', onFocus);
       };
     }
@@ -342,6 +374,7 @@ export function useReminderDelivery(): UseReminderDeliveryResult {
   useEffect(() => {
     return subscribeToNotificationSettings((settings) => {
       masterEnabledRef.current = settings.masterEnabled;
+      if (!settings.masterEnabled) clearTimeout(wake.current);
       reminderChannelRef.current = settings.reminderChannel;
       // Issue #92 review: the live gate must flip synchronously, BEFORE the
       // async sound-preferences work — an apply already awaiting the
@@ -355,21 +388,6 @@ export function useReminderDelivery(): UseReminderDeliveryResult {
         }),
       ).then(() => runReconcile());
     });
-  }, [adapter, runReconcile]);
-
-  // The in-session tick (tauri + plain web — neither has OS scheduling;
-  // design §4.2). Web delivery therefore requires the page to stay open.
-  useEffect(() => {
-    if (adapter.platform !== 'tauri' && adapter.platform !== 'web') return;
-    const intervalId = setInterval(() => {
-      // R2: with the switch off there is nothing to deliver, and these
-      // modes hold no OS-side schedule to withdraw — skip the DB read.
-      if (!masterEnabledRef.current) return;
-      void runReconcile();
-    }, IN_SESSION_TICK_MS);
-    return () => {
-      clearInterval(intervalId);
-    };
   }, [adapter, runReconcile]);
 
   return { permission, actionNotice, dismissActionNotice };

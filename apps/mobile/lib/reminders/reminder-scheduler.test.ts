@@ -19,7 +19,12 @@
  *   - idempotency (AC7): a second pass after the operations were applied
  *     (pending ids now include the scheduled rows) yields nothing.
  */
-import { computeReconcile, TAURI_FIRE_GRACE_MS, type ReconcileInput } from './reminder-scheduler';
+import {
+  computeReconcile,
+  nextReminderDeadline,
+  TAURI_FIRE_GRACE_MS,
+  type ReconcileInput,
+} from './reminder-scheduler';
 import type { ScheduledReminderRow } from '@nextdo/db';
 
 /** A fixed reconcile moment — the tests build fires_at relative to it. */
@@ -44,6 +49,20 @@ function row(overrides: Partial<ScheduledReminderRow> & { id: string }): Schedul
   };
 }
 
+it('ignores invalid, orphaned, expired and delivered rows, and prioritizes earlier deadlines', () => {
+  const time = NOW.getTime();
+  const inactive = [
+    row({ id: 'invalid', firesAt: 'invalid' }),
+    row({ id: 'orphan', title: null }),
+    row({ id: 'expired', firesAt: new Date(time - TAURI_FIRE_GRACE_MS - 1).toISOString() }),
+    row({ id: 'sent' }),
+  ];
+  expect(nextReminderDeadline(inactive, NOW, new Set(['sent']))).toBeNull();
+  const failed = row({ id: 'retry', firesAt: NOW.toISOString() });
+  expect(nextReminderDeadline([failed], NOW)).toBe(time + 30_000);
+  const soon = row({ id: 'soon', firesAt: new Date(time + 500).toISOString() });
+  expect(nextReminderDeadline([failed, soon, row({ id: 'later' })], NOW)).toBe(time + 500);
+});
 function input(overrides: Partial<ReconcileInput> & { rows: ScheduledReminderRow[] }): ReconcileInput {
   return {
     mode: 'native',
