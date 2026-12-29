@@ -965,6 +965,7 @@ pub fn run() {
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
                 capture::register_capture,
                 capture::restore_capture,
+                capture::acknowledge_capture,
                 save_owner_token,
                 load_owner_token,
                 stronghold_snapshot_path,

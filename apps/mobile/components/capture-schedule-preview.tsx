@@ -6,7 +6,7 @@
  * previews what Clarify will prefill, and every part of it is reversible
  * (切换类型 / 修改时间 / 撤销解析).
  */
-import { useState } from 'react';
+import { type Ref, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
   captureScheduleFromParts,
@@ -24,6 +24,7 @@ export interface CaptureSchedulePreviewProps {
   onChange: (schedule: CaptureSchedule) => void;
   /** Discard the parse; the original text stays in the input. */
   onClear: () => void;
+  cancelPickerRef?: Ref<() => void>;
 }
 
 const KIND_LABELS: Record<CaptureScheduleKind, string> = {
@@ -36,6 +37,7 @@ export function CaptureSchedulePreview({
   now,
   onChange,
   onClear,
+  cancelPickerRef,
 }: CaptureSchedulePreviewProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -119,6 +121,7 @@ export function CaptureSchedulePreview({
 
       {pickerOpen ? (
         <DateTimePicker
+          cancelRef={cancelPickerRef}
           mode="datetime"
           title="修改识别到的时间"
           value={`${schedule.date}T${schedule.time ?? '23:59'}`}

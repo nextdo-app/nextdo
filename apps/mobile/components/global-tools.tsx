@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { Button } from '@nextdo/ui';
 import { useAddInboxItem } from '@/hooks/use-add-inbox-item';
@@ -21,7 +21,7 @@ export interface GlobalToolsProps {
   subscribeKey: typeof subscribeKey;
   revision?: number;
   watch?: () => () => void;
-  subscribeCapture: (listener: (source: string) => void) => () => void;
+  subscribeCapture: (listener: (source: string, acknowledge?: () => void) => void) => () => void;
   search: (term: string) => Promise<SearchRow[]>;
   detail: (kind: string, id: string) => Promise<SearchRow | null>;
   onCapturedAndClarify?: QuickCaptureModalProps['onCapturedAndClarify'];
@@ -70,12 +70,23 @@ export function GlobalTools({
   entry = 'inline',
 }: GlobalToolsProps) {
   const [searching, setSearching] = useState(false);
-  const [capturing, setCapturing] = useState(false);
+  const [capture, setCapture] = useState<{ acknowledge?: () => void } | null>(null);
+  const capturing = capture !== null;
   const activeCapture = useRef<(() => void) | null>(null);
-  const summon = useCallback(() => {
-    if (activeCapture.current) activeCapture.current();
-    else setCapturing(true);
+  const summon = useCallback((_source: string, acknowledge?: () => void) => {
+    if (activeCapture.current) {
+      activeCapture.current();
+      acknowledge?.();
+    } else {
+      setCapture({ acknowledge });
+    }
   }, []);
+
+  // A reload before React commits the sheet must leave the request in Rust.
+  // A failed initialization consumes it with an error instead of replaying it.
+  useLayoutEffect(() => {
+    if (ready !== 'loading') capture?.acknowledge?.();
+  }, [capture, ready]);
   const open = useCallback(() => setSearching(true), []);
 
   useEffect(() => {
@@ -114,7 +125,7 @@ export function GlobalTools({
         {warning && ready === 'ready' ? (
           <View className="flex-row items-center gap-2 bg-surface px-4 py-2 dark:bg-surface-dark">
             <Text className="flex-1 text-sm text-danger">{warning}</Text>
-            <Button label="手动收集" onPress={summon} size="sm" />
+            <Button label="手动收集" onPress={() => summon('手动')} size="sm" />
           </View>
         ) : null}
         {entry === 'inline' ? <SearchEntry /> : null}
@@ -131,7 +142,7 @@ export function GlobalTools({
         ) : null}
         {capturing && ready === 'ready' ? (
           <Capture
-            close={() => setCapturing(false)}
+            close={() => setCapture(null)}
             onAdd={onAdd}
             onCapturedAndClarify={onCapturedAndClarify}
           />

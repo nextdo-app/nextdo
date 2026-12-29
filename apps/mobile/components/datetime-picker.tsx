@@ -25,7 +25,7 @@
  * The header summary spells the date-only choice as 「… · 只记日期」, which
  * replaces the old standalone hint under the wheels.
  */
-import { useEffect, useRef, useState } from 'react';
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -75,6 +75,8 @@ export interface DateTimePickerProps {
   now: Date;
   onConfirm: (value: string) => void;
   onClose: () => void;
+  /** Let an enclosing dialog forward Escape through the wheel-safe cancel path. */
+  cancelRef?: Ref<() => void>;
 }
 
 /** Compute date presets relative to now with rich contextual labels */
@@ -183,6 +185,7 @@ export function DateTimePicker({
   now,
   onConfirm,
   onClose,
+  cancelRef,
 }: DateTimePickerProps) {
   const { isDark } = useAppTheme();
   const { width: screenWidth } = useWindowDimensions();
@@ -477,6 +480,7 @@ export function DateTimePicker({
   }
 
   const cancel = () => requestClose('cancel');
+  useImperativeHandle(cancelRef, () => cancel);
 
   const calendarCells = buildCalendarCells(viewYear, viewMonth);
 

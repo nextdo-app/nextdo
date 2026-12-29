@@ -65,6 +65,7 @@ export function QuickCaptureModal({
   const savingRef = useRef(false);
   const [failed, setFailed] = useState(false);
   const input = useRef<TextInput>(null);
+  const cancelPicker = useRef<(() => void) | null>(null);
   const active = useContext(ActiveCapture);
   useLayoutEffect(() => {
     if (!visible || !active) return;
@@ -106,6 +107,9 @@ export function QuickCaptureModal({
   };
 
   const handleClose = () => {
+    // Capture-phase Escape precedes RN Web's own modal stack, even during
+    // the picker animation. Only the innermost dialog may consume this key.
+    if (cancelPicker.current) return cancelPicker.current();
     if (savingRef.current) return;
     setFailed(false);
     setDraft('');
@@ -196,6 +200,7 @@ export function QuickCaptureModal({
 
           {schedule !== null ? (
             <CaptureSchedulePreview
+              cancelPickerRef={cancelPicker}
               schedule={schedule}
               now={now}
               onChange={setSchedule}

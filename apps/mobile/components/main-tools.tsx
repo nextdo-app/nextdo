@@ -17,8 +17,8 @@ export function MainTools({
   const queries = useGlobalSearch();
   const [warning, setWarning] = useState('');
   const subscribeCapture = useCallback(
-    (listener: (source: string) => void) =>
-      subscribeDesktopCapture(() => listener('系统'), setWarning),
+    (listener: Parameters<GlobalToolsProps['subscribeCapture']>[0]) =>
+      subscribeDesktopCapture((acknowledge) => listener('系统', acknowledge), setWarning),
     [],
   );
   return (

@@ -24,11 +24,17 @@ apps/desktop/
 ## Keyboard access
 
 The main webview handles Cmd/Ctrl+K locally. Only this window can call
-`register_capture` and `restore_capture`. The first command registers one
-process-wide shortcut via `tauri-plugin-global-shortcut` after the listeners
-are ready. The second reuses the tray's main-window restore path. The focus
-island has no capture listener or command access. Close hides the window
-and keeps the registration alive. Quit releases it.
+`register_capture`, `restore_capture` and `acknowledge_capture`. Close hides
+the window and keeps the process-wide shortcut registered. Quit releases it.
+The focus island has no capture listener or command access.
+
+Rust retains one pending request across main webview reloads. Once the
+listeners are installed, `register_capture` reports any pending request even
+if the shortcut was already registered. The UI reuses the tray restore path
+and acknowledges the request ID when the sheet mounts or regains focus.
+Initialization and restore failures end the request with an error. Repeated
+presses during startup coalesce, and stale acknowledgements cannot clear
+a newer request.
 
 On macOS, setup briefly probes for an exclusive owner of Cmd+Shift+Space.
 Carbon can accept the plugin's shared registration even if an exclusive owner

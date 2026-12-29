@@ -1,5 +1,6 @@
 //! One process-wide accelerator. The main webview installs its listener before
 //! registration and can replace it on reload without acquiring the key twice.
+use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_global_shortcut::{GlobalShortcut, ShortcutState};
 
@@ -58,7 +59,42 @@ fn shortcut_available() -> bool {
     }
 }
 
+// Events only wake the webview. Until the UI acknowledges an open sheet,
+// retain one request across reloads and coalesce further key presses.
+#[derive(Default)]
+struct Requests {
+    sequence: u32,
+    pending: Option<u32>,
+}
+
+impl Requests {
+    fn enqueue(&mut self) -> u32 {
+        if let Some(id) = self.pending {
+            return id;
+        }
+        self.sequence = self.sequence.wrapping_add(1);
+        self.pending = Some(self.sequence);
+        self.sequence
+    }
+
+    fn finish(&mut self, id: u32) {
+        // A late acknowledgement from the previous webview must never
+        // discard the next shortcut.
+        if self.pending == Some(id) {
+            self.pending = None;
+        }
+    }
+}
+
+fn requests(app: &AppHandle) -> std::sync::MutexGuard<'_, Requests> {
+    app.state::<Mutex<Requests>>()
+        .inner()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 pub fn install(app: &AppHandle) {
+    app.manage(Mutex::new(Requests::default()));
     #[cfg(target_os = "macos")]
     if !shortcut_available() {
         eprintln!("capture shortcut unavailable: macOS registration denied");
@@ -78,41 +114,72 @@ pub fn install(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn register_capture(app: AppHandle, key: String) -> Result<(), String> {
+pub fn register_capture(app: AppHandle, key: String) -> Result<bool, String> {
     if key != KEY {
         return Err("capture.invalid-shortcut".into());
     }
     let shortcuts = app
         .try_state::<GlobalShortcut<Wry>>()
         .ok_or("capture.unsupported")?;
-    if shortcuts.is_registered(KEY) {
-        return Ok(());
+    if !shortcuts.is_registered(KEY) {
+        shortcuts
+            .on_shortcut(KEY, |app, _, event| {
+                if event.state != ShortcutState::Pressed {
+                    return;
+                }
+                requests(app).enqueue();
+                if app.get_webview_window("main").is_none() {
+                    eprintln!("capture: main window unavailable");
+                    return;
+                }
+                if let Err(error) = app.emit_to("main", "capture-request", ()) {
+                    eprintln!("capture delivery failed: {error}");
+                    let _ = app.emit_to("main", "capture-failed", ());
+                }
+            })
+            .map_err(|error| {
+                eprintln!("capture registration failed: {error}");
+                "capture.registration-failed".to_string()
+            })?;
     }
-    shortcuts
-        .on_shortcut(KEY, |app, _, event| {
-            if event.state != ShortcutState::Pressed {
-                return;
-            }
-            if app.get_webview_window("main").is_none() {
-                eprintln!("capture: main window unavailable");
-                return;
-            }
-            if let Err(error) = app.emit_to("main", "capture-request", ()) {
-                eprintln!("capture delivery failed: {error}");
-                let _ = app.emit_to("main", "capture-failed", ());
-            }
-        })
-        .map_err(|error| {
-            eprintln!("capture registration failed: {error}");
-            "capture.registration-failed".into()
-        })
+    // The caller has already installed both listeners. This also covers
+    // presses for which emit_to succeeded while no JS listener existed.
+    Ok(requests(&app).pending.is_some())
 }
 
 #[tauri::command]
-pub fn restore_capture(app: AppHandle) -> Result<(), String> {
+pub fn restore_capture(app: AppHandle) -> Result<Option<u32>, String> {
+    let pending = requests(&app).pending;
+    let Some(id) = pending else {
+        // Duplicate wake (registration response racing a live event).
+        return Ok(None);
+    };
     crate::focus_island::restore_main(&app).inspect_err(|err| {
+        requests(&app).finish(id);
         eprintln!("capture window restore failed: {err}");
-    })
+    })?;
+    Ok(Some(id))
+}
+
+#[tauri::command]
+pub fn acknowledge_capture(app: AppHandle, id: u32) {
+    requests(&app).finish(id);
+}
+
+#[test]
+fn pending_request_survives_reload_and_stale_acknowledgements() {
+    let mut requests = Requests::default();
+    let first = requests.enqueue();
+    assert_eq!(requests.enqueue(), first);
+    assert_eq!(requests.pending, Some(first));
+    requests.finish(first);
+    assert_eq!(requests.pending, None);
+
+    let next = requests.enqueue();
+    requests.finish(first);
+    assert_eq!(requests.pending, Some(next));
+    requests.finish(next);
+    assert_eq!(requests.pending, None);
 }
 
 pub fn release(app: &AppHandle) {
