@@ -21,8 +21,7 @@
  *      own time).
  *
  * Tauri / web mode (in-session delivery — no OS scheduling):
- *   - Tauri: the hook's 30 s tick + this reconcile.
- *   - Web: the same tick while a Nextdo tab is open.
+ *   - Tauri and open web tabs arm the nearest outstanding deadline.
  *   1. Row whose fires_at has passed within the trailing GRACE window, has
  *      a title, and was not already delivered this session → fire now;
  *   2. Rows past by more than GRACE → never delivered (missed while the app
@@ -89,10 +88,28 @@ export interface ReconcileOutput {
 
 /**
  * In-session delivery grace window (design §3): a row whose fires_at has
- * passed by at most this is still delivered by the next tick (tick 30 s →
- * accuracy ±35 s, PRD R3); beyond it, delivery is skipped forever.
+ * passed by at most this is still delivered on reconciliation. Older rows
+ * are skipped.
  */
 export const TAURI_FIRE_GRACE_MS = 5 * 60 * 1000;
+
+/** After delivery, only undelivered rows can need a timer. A failed send
+ * must never delay an earlier upcoming reminder. */
+export function nextReminderDeadline(
+  rows: readonly ScheduledReminderRow[],
+  now: Date,
+  firedIds?: ReadonlySet<string>,
+): number | null {
+  let next = Infinity;
+  const time = now.getTime();
+  for (const row of rows) {
+    if (row.title === null || firedIds?.has(row.id)) continue;
+    const due = Date.parse(row.firesAt);
+    if (due > time) next = Math.min(next, due);
+    else if (time - due <= TAURI_FIRE_GRACE_MS) next = Math.min(next, time + 30_000);
+  }
+  return Number.isFinite(next) ? next : null;
+}
 
 export function computeReconcile(input: ReconcileInput): ReconcileOutput {
   const { enabled, mode, now, rows, pendingIds, firedIds } = input;

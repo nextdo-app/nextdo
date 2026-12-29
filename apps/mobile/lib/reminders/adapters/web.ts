@@ -8,7 +8,7 @@
  * - Graceful degradation when notifications are unsupported or pending installation
  *
  * Delivery is FOREGROUND ONLY: the reconcile fires while a Nextdo tab is
- * open (the 30 s in-session tick in `use-reminder-delivery`). There is no
+ * open (the in-session deadline in `use-reminder-delivery`). There is no
  * Web Push subscription/sender yet, so closing the page stops delivery —
  * the Settings copy states that boundary.
  *

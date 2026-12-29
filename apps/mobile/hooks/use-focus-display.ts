@@ -1,20 +1,19 @@
 import { useEffect, useState } from 'react';
-import { AppState } from 'react-native';
+import { startVisibleInterval } from '@/lib/visible-interval';
 import { elapsedSeconds, formatClock, remainingSeconds } from '@/lib/focus-timer';
 import type { FocusIslandSnapshot } from '@/lib/focus-island-contract';
 
 /** Sub-minute display clock; it never writes a row or broadcasts a tick. */
 export function useFocusDisplay(snapshot: FocusIslandSnapshot) {
   const [now, setNow] = useState(() => new Date());
+  const ticking =
+    snapshot.phase === 'running' || snapshot.phase === 'time-up' || snapshot.phase === 'break';
   useEffect(() => {
+    if (!ticking) return;
     const refresh = () => setNow(new Date());
-    const interval = setInterval(refresh, 1000);
-    const subscription = AppState.addEventListener('change', refresh);
-    return () => {
-      clearInterval(interval);
-      subscription.remove();
-    };
-  }, []);
+    refresh();
+    return startVisibleInterval(refresh, 1000);
+  }, [ticking, snapshot.startedAt, snapshot.breakEndsAt]);
   return focusDisplay(snapshot, now);
 }
 

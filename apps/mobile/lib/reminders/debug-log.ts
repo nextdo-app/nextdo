@@ -15,6 +15,7 @@
 const LOOPBACK_ORIGIN = 'http://127.0.0.1:52123';
 
 type LogHost = {
+  __NEXTDO_NOTIFY_DEBUG__?: boolean;
   location?: { origin?: string };
   fetch?: (url: string, init: {
     method: string;
@@ -26,7 +27,7 @@ type LogHost = {
 export function postDebugLog(entry: Record<string, unknown>): void {
   try {
     const host = globalThis as LogHost;
-    if (host.location?.origin !== LOOPBACK_ORIGIN || host.fetch === undefined) return;
+    if (!host.__NEXTDO_NOTIFY_DEBUG__ || host.location?.origin !== LOOPBACK_ORIGIN || !host.fetch) return;
     void host
       .fetch('/__log', { method: 'POST', body: JSON.stringify(entry), keepalive: true })
       .catch(() => undefined);

@@ -819,7 +819,9 @@ pub fn run() {
             // diagnostics (reconcile decisions, send outcomes) to a JSONL
             // file in the app data dir.
             #[cfg(not(dev))]
-            let log_path = if std::env::var("NEXTDO_NOTIFY_DEBUG").is_ok() {
+            let notify_debug = std::env::var("NEXTDO_NOTIFY_DEBUG").as_deref() == Ok("1");
+            #[cfg(not(dev))]
+            let log_path = if notify_debug {
                 Some(data_dir.join("nextdo-notify-debug.jsonl"))
             } else {
                 None
@@ -845,6 +847,13 @@ pub fn run() {
                     .min_inner_size(800.0, 560.0)
                     .resizable(true)
                     .center();
+                // Avoid a loopback POST for every reconcile unless field diagnostics are enabled.
+                #[cfg(not(dev))]
+                let builder = if notify_debug {
+                    builder.initialization_script("window.__NEXTDO_NOTIFY_DEBUG__ = true;")
+                } else {
+                    builder
+                };
                 // The main webview owns the capsule's writes and timer effects.
                 #[cfg(target_os = "macos")]
                 let builder = builder.background_throttling(

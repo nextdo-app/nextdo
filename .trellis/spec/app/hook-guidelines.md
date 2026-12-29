@@ -46,7 +46,7 @@
 2. No hooks that take a component or a ref to a component.
 3. No `useEffect` whose only job is to sync a derived value — compute it in render.
 4. All time-sensitive logic receives `now` (from a single app-level clock hook,
-   `useAppClock()`, which ticks on a minute interval AND immediately re-calibrates
+   `useAppClock()`, which shares one visible-only minute interval per window and re-calibrates
    whenever the app returns to foreground via native AppState 'active' or
    web/desktop focus / visibilitychange) — hooks do not call `Date.now()`.
    When a derived value depends on `now` but its data comes from a PowerSync
@@ -58,7 +58,7 @@
    **Documented exception**: sub-minute delivery/timing loops that the app
    clock (1/min) cannot express may read `new Date()` inside a dedicated
    background hook — the module doc must state the exception (precedent:
-   `use-reminder-delivery.ts`, desktop 30s tick).
+   `use-reminder-delivery.ts`, in-session reminder deadline).
    **Cross-platform Web/DOM access**: Under React Native / Expo tsconfig, bare
    `window` and `document` identifiers are not included in `lib` types. Access
    web globals through `globalThis as { window?: ...; document?: ... }` or

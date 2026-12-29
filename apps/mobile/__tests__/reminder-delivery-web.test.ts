@@ -6,7 +6,7 @@
  *   - the web adapter is selected on Platform.OS 'web' without the tauri
  *     webview marker;
  *   - the mount reconcile delivers a past-within-grace row;
- *   - the 30 s in-session tick delivers a FUTURE row that crosses fires_at
+ *   - the in-session deadline delivers a FUTURE row that crosses fires_at
  *     while the page is untouched (no data change, no focus, no action);
  *   - the session dedupe keeps a delivered reminder from firing again;
  *   - a data change (onChange) also reconciles;
@@ -44,6 +44,7 @@ jest.mock('@nextdo/db', () => ({
   listScheduledReminders: jest.fn(async () => mockRowsRef.current),
 }));
 
+import { listScheduledReminders } from '@nextdo/db';
 import { useReminderDelivery } from '@/hooks/use-reminder-delivery';
 import { __resetDeliveryAdapterForTests, getDeliveryAdapter } from '@/lib/reminders/adapters';
 import {
@@ -160,7 +161,76 @@ describe('web delivery wiring (issue #92)', () => {
     expect(notify).toHaveBeenCalledTimes(1);
   });
 
-  it('delivers a FUTURE row on the idle tick, with no data change or focus event', async () => {
+  it('does not poll the database while idle or after all reminders are delivered', async () => {
+    const notify = installNotification();
+    mockRowsRef.current = [];
+    const read = jest.mocked(listScheduledReminders);
+    read.mockClear();
+    renderHook(() => useReminderDelivery());
+    await flush();
+    act(() => void jest.advanceTimersByTime(3_600_000));
+    await flush();
+    expect(read).toHaveBeenCalledTimes(1);
+    seedRow('later', 120_000);
+    onChangeListener?.();
+    act(() => void jest.advanceTimersByTime(1000));
+    await flush();
+    act(() => void jest.advanceTimersByTime(118_999));
+    await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(notify).not.toHaveBeenCalled();
+    act(() => void jest.advanceTimersByTime(1));
+    await flush();
+    expect(notify).toHaveBeenCalledTimes(1);
+    act(() => void jest.advanceTimersByTime(600_000));
+    await flush();
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('disarms a cancelled deadline during continuous sync and cleans up on unmount', async () => {
+    const notify = installNotification();
+    seedRow('cancelled', 5000);
+    const read = jest.mocked(listScheduledReminders);
+    read.mockClear();
+    const { unmount } = renderHook(() => useReminderDelivery());
+    await flush();
+    mockRowsRef.current = [];
+    for (let i = 0; i < 10; i++) {
+      onChangeListener?.();
+      act(() => void jest.advanceTimersByTime(100));
+    }
+    await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    act(() => void jest.advanceTimersByTime(5000));
+    await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    seedRow('cancel-on-unmount', 4000);
+    onChangeListener?.();
+    act(() => void jest.advanceTimersByTime(1000));
+    await flush();
+    unmount();
+    act(() => void jest.advanceTimersByTime(5000));
+    await flush();
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('catches a wall-clock jump while hidden and retries a failed database read', async () => {
+    const notify = installNotification();
+    seedRow('clock-jump', 3_600_000);
+    jest.mocked(listScheduledReminders).mockRejectedValueOnce(new Error('temporarily busy'));
+    renderHook(() => useReminderDelivery());
+    await flush();
+    act(() => void jest.advanceTimersByTime(30_000));
+    await flush();
+    expect(notify).not.toHaveBeenCalled();
+    jest.setSystemTime(Date.now() + 3_600_000);
+    act(() => void jest.advanceTimersByTime(30_000));
+    await flush();
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('delivers a FUTURE row at its deadline with no data change or focus event', async () => {
     const notify = installNotification();
     seedRow('web-idle', 10_000);
 
@@ -168,9 +238,9 @@ describe('web delivery wiring (issue #92)', () => {
     await flush();
     expect(notify).not.toHaveBeenCalled();
 
-    // 30 s later the row crossed fires_at — the tick alone must deliver it.
+    // The nearest deadline is earlier than the old 30 s poll.
     act(() => {
-      jest.advanceTimersByTime(30_000);
+      jest.advanceTimersByTime(10_000);
     });
     await flush();
     expect(notify).toHaveBeenCalledTimes(1);
