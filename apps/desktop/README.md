@@ -4,8 +4,7 @@ The Nextdo desktop app is a **Tauri v2 shell**: a thin native window that loads
 the **same web build** the mobile app produces with
 `expo export --platform web`. There is **no React code in this workspace** — the
 UI, routing, data hooks, and the PowerSync/owner-token logic all live in
-`apps/mobile` and the shared `packages/*`. The desktop app is a leaf: it only
-wraps that build in a native window and provides the Tauri-side secrets backend.
+`apps/mobile` and the shared `packages/*`. The desktop shell supplies native services including secure storage, window management and quick capture.
 
 ```
 apps/desktop/
@@ -21,6 +20,27 @@ apps/desktop/
         ├── main.rs         # entrypoint → nextdo_desktop_lib::run()
         └── lib.rs          # Builder + Stronghold plugin + owner-token command seam
 ```
+
+## Keyboard access
+
+The main webview handles Cmd/Ctrl+K locally. Only this window can call
+`register_capture` and `restore_capture`. The first command registers one
+process-wide shortcut via `tauri-plugin-global-shortcut` after the listeners
+are ready. The second reuses the tray's main-window restore path. The focus
+island has no capture listener or command access. Close hides the window
+and keeps the registration alive. Quit releases it.
+
+On macOS, setup briefly probes for an exclusive owner of Cmd+Shift+Space.
+Carbon can accept the plugin's shared registration even if an exclusive owner
+would suppress all events. The probe detects this at startup. Other apps may
+still register shared shortcuts, and later changes in ownership require a
+restart to check again.
+
+To check a development session, switch to another app and press Cmd+Shift+Space
+on macOS or Ctrl+Shift+Space on Windows or Linux X11. Repeat with the main window
+hidden and minimized. Check input focus, draft preservation on repeat, cancel,
+save, and the original route. Check the manual fallback with the key occupied
+or on Wayland. Browser keyboard events cannot verify these OS interactions.
 
 ## How the web build is wired in
 

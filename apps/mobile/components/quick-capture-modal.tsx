@@ -9,7 +9,14 @@
  * second [记录并澄清] action for the R1 shortcut. Dismisses on mask tap /
  * ESC / 稍后再说.
  */
-import { useState } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -22,12 +29,16 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button, colors } from '@nextdo/ui';
 import { errorMessage } from '@/lib/error-messages';
+import { modalEscape, subscribeKey } from '@/lib/app-keys';
 import { useAppInsets } from '@/lib/use-app-insets';
 import { useAppTheme } from '@/lib/theme';
 import { useAppClock } from '@/hooks/use-app-clock';
 import { useCaptureSchedule } from '@/hooks/use-capture-schedule';
 import { CaptureSchedulePreview } from '@/components/capture-schedule-preview';
 import type { CaptureSchedule, InboxItem } from '@nextdo/core';
+
+// The active sheet (including screens with their own clarify callbacks) owns refocus.
+export const ActiveCapture = createContext<RefObject<(() => void) | null> | null>(null);
 
 export interface QuickCaptureModalProps {
   visible: boolean;
@@ -51,6 +62,18 @@ export function QuickCaptureModal({
 }: QuickCaptureModalProps) {
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [failed, setFailed] = useState(false);
+  const input = useRef<TextInput>(null);
+  const active = useContext(ActiveCapture);
+  useLayoutEffect(() => {
+    if (!visible || !active) return;
+    const focus = () => input.current?.focus();
+    active.current = focus;
+    return () => {
+      if (active.current === focus) active.current = null;
+    };
+  }, [active, visible]);
   const { isDark } = useAppTheme();
   const insets = useAppInsets();
   const now = useAppClock();
@@ -59,29 +82,40 @@ export function QuickCaptureModal({
 
   const handleCapture = async (next: 'save' | 'clarify') => {
     const title = draft.trim();
-    if (title === '' || saving) return;
+    if (title === '' || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
+    setFailed(false);
+    let item: InboxItem | null;
     try {
-      const item = await onAdd(title, schedule);
-      if (item !== null) {
-        // Reset the draft first: the parent may close the modal right here.
-        setDraft('');
-        // A finished capture is a new input — a dismissal made for this text
-        // must not suppress the preview when the same text is typed again.
-        reset();
-        if (next === 'clarify') onCapturedAndClarify?.(item, schedule);
-        else onCaptured?.(item, schedule);
-      }
+      item = await onAdd(title, schedule);
+    } catch {
+      item = null;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
+    if (!item) {
+      setFailed(true);
+      return;
+    }
+    setDraft('');
+    reset();
+    if (next === 'clarify') onCapturedAndClarify?.(item, schedule);
+    else onCaptured?.(item, schedule);
   };
 
   const handleClose = () => {
+    if (savingRef.current) return;
+    setFailed(false);
     setDraft('');
     reset();
     onClose();
   };
+
+  useLayoutEffect(() => {
+    if (visible && Platform.OS === 'web') return subscribeKey(modalEscape(handleClose));
+  });
 
   return (
     <Modal
@@ -89,6 +123,7 @@ export function QuickCaptureModal({
       transparent
       animationType={Platform.OS === 'ios' ? 'slide' : 'fade'}
       onRequestClose={handleClose}
+      onShow={() => input.current?.focus()}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -131,6 +166,8 @@ export function QuickCaptureModal({
           </View>
 
           <TextInput
+            ref={input}
+            editable={!saving}
             autoFocus
             multiline
             className="mb-3.5 min-h-[88px] rounded-xl border border-border bg-canvas p-3.5 font-sans text-base text-ink placeholder:text-faint focus:border-accent dark:border-border-dark dark:bg-canvas-dark dark:text-ink-dark dark:placeholder:text-faint-dark dark:focus:border-accent-dark md:min-h-[104px]"
@@ -140,7 +177,8 @@ export function QuickCaptureModal({
             onSubmitEditing={() => void handleCapture('save')}
             onKeyPress={(e) => {
               if (e.nativeEvent.key === 'Escape') {
-                handleClose();
+                // Web handles Escape on keyup, so it cannot also dismiss a resumed search.
+                if (Platform.OS !== 'web') handleClose();
                 return;
               }
               const isShift = 'shiftKey' in e.nativeEvent && Boolean(e.nativeEvent.shiftKey);
@@ -149,6 +187,7 @@ export function QuickCaptureModal({
                 ('isComposing' in e.nativeEvent && e.nativeEvent.isComposing === true) ||
                 ('keyCode' in e.nativeEvent && e.nativeEvent.keyCode === 229);
               if (e.nativeEvent.key === 'Enter' && !isShift && !isComposing) {
+                e.preventDefault?.();
                 void handleCapture('save');
               }
             }}
@@ -164,15 +203,16 @@ export function QuickCaptureModal({
             />
           ) : null}
 
-          {error ? (
-            <Text className="mb-3 text-xs text-danger">
-              {errorMessage(error)}
+          {failed ? (
+            <Text accessibilityRole="alert" className="mb-3 text-xs text-danger">
+              {error ? '记录失败，' + errorMessage(error) : '记录失败，请重试'}
             </Text>
           ) : null}
 
           <View className="flex-row items-center justify-end gap-2.5">
             <Button
               label="稍后再说"
+              disabled={saving}
               variant="ghost"
               size="sm"
               onPress={handleClose}

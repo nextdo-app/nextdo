@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { cn } from '@nextdo/ui';
+import { SearchEntry } from './search-entry';
 
 export interface ScreenHeaderProps {
   title: string;
@@ -32,9 +33,10 @@ export function ScreenHeader({ title, subtitle, right, className }: ScreenHeader
           </Text>
         ) : null}
       </View>
-      {right !== undefined ? (
-        <View className="shrink-0 flex-row items-center gap-2">{right}</View>
-      ) : null}
+      <View className="shrink-0 flex-row items-center gap-2">
+        <SearchEntry />
+        {right}
+      </View>
     </View>
   );
 }

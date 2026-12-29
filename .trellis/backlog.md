@@ -36,7 +36,6 @@
 9. Clarify 进阶字段（时间窗口、场景绑定）（原候选 #4）
 10. CalendarAction 支持 projectId（journal-1 session 10 Next Steps）
 11. 商店素材与版本细节：splash 已配置（`apps/mobile/app.json:8`）、三端版本号已对齐（0.1.9-beta.32）；剩下 EAS `submit.production` 仍为空（`apps/mobile/eas.json`）。
-12. 跨平台全局快捷捕获（#102）：桌面端全局快捷键 + 捕获窗口；方案与默认快捷键待确认。
 13. 自然语言捕获解析增强（#101 剩余）：重复规则、项目/标签识别。当前只解析日期/时间并做预览与 Clarify 预填（见 `.trellis/research/natural-language-capture.md`）。
 
 ## 09-30 清理的过时条目
