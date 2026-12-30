@@ -70,7 +70,12 @@ invoking webview label in the dispatcher; a caller-supplied label is not identit
   bootstrap, scoped `html`/`body`/`#root` transparency, and capsule service-worker
   exclusion in the actual exported shell. Check the emitted HTML and native
   screenshot alpha; React root tests alone cannot prove window transparency.
-- No new settings, secrets, schema fields, or environment keys are required.
+- Main stores the opt-in mode locally under `nextdo.settings.focus-mode`.
+  Missing or invalid values mean `off`. In this mode even auto-start links
+  cannot attach or start a timer. Only `island` enables desktop IPC. Switching
+  back to `timer` hides the window and removes listeners without ending the
+  session. Switching off clears both opt-ins and preserves history. The
+  synced duration preference is independent of this device setting.
   The capsule follows main's resolved theme and never writes it back.
 
 ## 4. Validation & Error Matrix
@@ -112,12 +117,13 @@ invoking webview label in the dispatcher; a caller-supplied label is not identit
   the menu bar is auto-hidden. The native collapsed window is
   320x34 logical pixels (480x34 when notched) with no client outer padding; do not leave an invisible
   72pt minimum window after shrinking the content. Title and clock stay in
-  the side segments, so the gap must not be used for content. The compact pill
-  is opaque black with white text, a phase-colored dot/clock, and the
-  reference's rounded-rect progress ring (reference: ipfred/focus-island
-  `CapsuleFocus.vue`); never theme it with `bg-surface`, which is what made it
-  disappear against the menu bar. The ring spans the full window width; its
-  top stroke behind the cutout is invisible. This desktop
+  the side segments. The compact surface is opaque black with a small
+  phase-colored progress dial and tabular clock. Notched screens get a flat
+  top with rounded lower corners. Other screens get a pill. The expanded
+  header retains the same 34pt layout, putting full titles and controls below
+  the cutout. A 220ms mouse dwell previews the controls and a 350ms exit
+  closes the preview. Clicking the header pins it until another click or
+  Escape. Hide and session changes reset expansion. The desktop
   pointer/keyboard header is the deliberate 34pt target exception; the regular
   in-app island and expanded command controls retain 44pt minimum targets. Clamp the bottom to the work area. Verify the actual
   native frame because AppKit can constrain requested coordinates. Set the macOS

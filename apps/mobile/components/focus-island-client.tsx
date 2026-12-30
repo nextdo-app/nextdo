@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { Button, FocusIsland } from '@nextdo/ui';
+import { FocusIslandControls } from './focus-island-controls';
+import { useIslandExpansion } from '@/hooks/use-island-expansion';
+import { formatClock } from '@/lib/focus-timer';
 import { ulid } from '@nextdo/core';
 import { useAppFonts } from '@/hooks/use-app-fonts';
 import { useFocusDisplay } from '@/hooks/use-focus-display';
@@ -48,7 +51,7 @@ export function FocusIslandClient() {
   const [snapshot, setSnapshot] = useState<FocusIslandSnapshot | null>(null);
   const latest = useRef<FocusIslandSnapshot | null>(null);
   const retiredGenerations = useRef(new Set<string>());
-  const [expanded, setExpanded] = useState(false);
+  const { expanded, preview, collapse, toggle, enter, leave } = useIslandExpansion();
   const [notchReserve, setNotchReserve] = useState(focusIslandNotchReserve);
   const [pending, setPending] = useState(false);
   const request = useRef<{
@@ -95,6 +98,7 @@ export function FocusIslandClient() {
           request.current = null;
           setPending(false);
         }
+        if (previous !== null && previous.sessionId !== value.sessionId) collapse();
         latest.current = value;
         setSnapshot(value);
         setConnected(true);
@@ -125,7 +129,7 @@ export function FocusIslandClient() {
       if (startupTimer.current !== null) clearTimeout(startupTimer.current);
       if (request.current !== null) clearTimeout(request.current.timer);
     };
-  }, [fail, reconnect]);
+  }, [fail, reconnect, collapse]);
 
   useEffect(() => {
     // The capsule is an opaque black pill; a light expanded panel would flash
@@ -178,118 +182,53 @@ export function FocusIslandClient() {
       .catch(fail);
   };
   const phase = snapshot?.phase ?? 'idle';
+  const overtime = display.elapsed - (snapshot?.plannedMinutes ?? 0) * 60;
+  const clock =
+    phase === 'completed'
+      ? formatClock(display.elapsed)
+      : phase === 'running' && snapshot?.plannedMinutes != null && overtime > 0
+        ? '+' + formatClock(overtime)
+        : display.clock;
   const visibleError = error ?? snapshot?.error ?? null;
   return (
     <ScrollView style={{ maxHeight: MAX_PANEL_HEIGHT }} contentContainerStyle={{ flexGrow: 0 }}>
-      <View className="w-full" onLayout={(event) => resize(event.nativeEvent.layout.height)}>
+      <View
+        className="w-full"
+        testID="focus-island-panel"
+        onPointerEnter={(event) => {
+          if (event.nativeEvent.pointerType === 'mouse') enter();
+        }}
+        onPointerLeave={leave}
+        onLayout={(event) => resize(event.nativeEvent.layout.height)}
+      >
         {!fontsReady || snapshot === null ? (
-          <View className="h-[34px] justify-center rounded-full bg-black/75 px-4">
+          <View className="h-[34px] justify-center rounded-full bg-black px-4">
             <Text className="text-xs text-white/90">连接专注岛…</Text>
           </View>
         ) : (
           <FocusIsland
             title={snapshot.title}
-            clock={display.clock}
+            clock={clock}
             stateLabel={FOCUS_PHASE_LABELS[phase]}
             expanded={expanded}
             isCompact
             notchReserve={notchReserve}
             tone={phase === 'break' || phase === 'break-complete' ? 'break' : 'focus'}
-            paused={phase !== 'running' && phase !== 'break'}
-            progress={display.progress}
-            onToggle={() => setExpanded((value) => !value)}
+            paused={phase === 'paused'}
+            progress={phase === 'break-complete' ? 1 : display.progress}
+            preview={preview}
+            onToggle={toggle}
           >
-            {phase === 'running' || phase === 'paused' ? (
-              <View className="flex-row gap-2">
-                <Button
-                  label={phase === 'paused' ? '继续' : '暂停'}
-                  className="min-h-11 flex-1"
-                  variant="secondary"
-                  disabled={busy}
-                  onPress={() => send(phase === 'paused' ? 'resume' : 'pause')}
-                />
-                <Button
-                  label="结束专注"
-                  className="min-h-11 flex-1"
-                  disabled={busy}
-                  onPress={() => send('complete')}
-                />
-              </View>
-            ) : null}
-            {phase === 'time-up' ? (
-              <View className="gap-2">
-                <Text className="text-sm text-muted dark:text-muted-dark">
-                  目标时间已到。结束专注，或继续一会儿。
-                </Text>
-                <Button
-                  className="min-h-11"
-                  label="结束专注"
-                  disabled={busy}
-                  onPress={() => send('complete')}
-                />
-                <Button
-                  className="min-h-11"
-                  label="继续专注"
-                  variant="secondary"
-                  disabled={busy}
-                  onPress={() => send('continue')}
-                />
-              </View>
-            ) : null}
-            {phase === 'completed' ? (
-              <View className="gap-3">
-                <Text className="text-sm text-muted dark:text-muted-dark">
-                  专注已记录。行动是否完成，请在主界面确认。
-                </Text>
-                <View className="flex-row gap-2">
-                  <Button
-                    label="休息 5 分钟"
-                    className="min-h-11 flex-1"
-                    variant="secondary"
-                    disabled={busy}
-                    onPress={() => send('break-5')}
-                  />
-                  <Button
-                    label="休息 10 分钟"
-                    className="min-h-11 flex-1"
-                    variant="secondary"
-                    disabled={busy}
-                    onPress={() => send('break-10')}
-                  />
-                </View>
-              </View>
-            ) : null}
-            {phase === 'break' ? (
-              <Button
-                className="min-h-11"
-                label="结束休息"
-                variant="secondary"
-                disabled={busy}
-                onPress={() => send('end-break')}
-              />
-            ) : null}
-            {phase === 'break-complete' ? (
-              <Button
-                className="min-h-11"
-                label="继续"
-                disabled={busy}
-                onPress={() => send('finish-break')}
-              />
-            ) : null}
-            <View className="flex-row gap-2">
-              <Button
-                label="打开主窗口"
-                className="min-h-11 flex-1"
-                variant="ghost"
-                onPress={() => void invokeFocusDesktop('focus_island_open_main').catch(fail)}
-              />
-              <Button
-                label="隐藏专注岛"
-                className="min-h-11 flex-1"
-                variant="ghost"
-                onPress={() => void invokeFocusDesktop('focus_island_hide').catch(fail)}
-              />
-            </View>
+            <FocusIslandControls
+              phase={phase}
+              busy={busy}
+              send={send}
+              open={() => void invokeFocusDesktop('focus_island_open_main').catch(fail)}
+              hide={() => {
+                collapse();
+                void invokeFocusDesktop('focus_island_hide').catch(fail);
+              }}
+            />
           </FocusIsland>
         )}
         {visibleError !== null ? (

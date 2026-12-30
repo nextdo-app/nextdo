@@ -79,7 +79,7 @@ beforeEach(() => {
 
 it('rejects stale sessions/revisions and acknowledges only the owner result', async () => {
   const focus = fixture();
-  render(<FocusDesktopBridge focus={focus} />);
+  render(<FocusDesktopBridge enabled focus={focus} />);
   await waitFor(() => expect(mockListeners.has('focus-island:command')).toBe(true));
   await act(async () => {
     send('old', { sessionId: 'old-session' });
@@ -106,7 +106,7 @@ it('rejects simultaneous commands while the owner is committing', async () => {
         finish = resolve;
       }),
   );
-  render(<FocusDesktopBridge focus={focus} />);
+  render(<FocusDesktopBridge enabled focus={focus} />);
   await waitFor(() => expect(mockListeners.has('focus-island:command')).toBe(true));
   await act(async () => {
     send('first');
@@ -125,7 +125,7 @@ it('rejects simultaneous commands while the owner is committing', async () => {
 });
 
 it('publishes on ready and removes every listener on unmount', async () => {
-  const result = render(<FocusDesktopBridge focus={fixture()} />);
+  const result = render(<FocusDesktopBridge enabled focus={fixture()} />);
   await waitFor(() => expect(mockListeners.size).toBe(3));
   mockInvoke.mockClear();
   act(() => {
@@ -134,4 +134,17 @@ it('publishes on ready and removes every listener on unmount', async () => {
   expect(mockInvoke).toHaveBeenCalledWith('focus_island_publish', expect.anything());
   result.unmount();
   expect(mockListeners.size).toBe(0);
+});
+
+it('keeps IPC dormant until enabled and hides the island without stopping focus', async () => {
+  const focus = fixture();
+  const result = render(<FocusDesktopBridge enabled={false} focus={focus} />);
+  expect(mockInvoke).not.toHaveBeenCalled();
+  expect(mockListeners.size).toBe(0);
+  result.rerender(<FocusDesktopBridge enabled focus={focus} />);
+  await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('focus_island_show', undefined));
+  result.rerender(<FocusDesktopBridge enabled={false} focus={focus} />);
+  expect(mockInvoke).toHaveBeenCalledWith('focus_island_hide', undefined);
+  expect(mockListeners.size).toBe(0);
+  expect(focus.run).not.toHaveBeenCalled();
 });

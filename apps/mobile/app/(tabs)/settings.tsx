@@ -45,6 +45,9 @@
  * All auth work goes through the `useCloudSync` UI hook (the packages/db
  * boundary); this screen owns only the form's transient state.
  */
+import { useFocusPreferences } from '@/hooks/use-focus-preferences';
+import { useFocusController } from '@/hooks/use-focus-controller';
+import { isDesktopFocusAvailable } from '@/lib/focus-island-desktop';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -433,6 +436,10 @@ export function notificationActionFor(
 }
 
 export default function SettingsScreen() {
+  const timer = useFocusPreferences();
+  const focus = useFocusController();
+  const timerLocked = focus.session?.status === 'active' || focus.view.phase === 'break';
+  const currentAction = focus.action;
   const { preference, updatePreference, isDark } = useAppTheme();
   const switchTrackColor = {
     false: isDark ? colors.borderDark : colors.border,
@@ -749,8 +756,61 @@ export default function SettingsScreen() {
           })}
         </View>
         <Text className="font-sans text-[11px] text-muted dark:text-muted-dark">
-          外观、专注时长与可用时间随账本同步；通知与更新保留在本机。
+          外观、可用时间和计时时长随账本同步。功能开关仅保存在本机。
         </Text>
+
+        <View className="gap-3 border-t border-border/40 pt-3.5 dark:border-border-dark/40">
+          <View className="flex-row items-center justify-between gap-2">
+            <View className="min-w-0 flex-1 pr-2">
+              <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">番茄钟专注</Text>
+              <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
+                {timerLocked ? '请先结束当前专注或休息，再关闭计时。' : '为行动添加计时入口。关闭后保留已有专注记录。'}
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel="启用番茄钟专注"
+              disabled={!timer.loaded || timer.saving || timerLocked || focus.view.busy}
+              value={timer.enabled}
+              onValueChange={(value) => void timer.setMode(value ? 'timer' : 'off')}
+              trackColor={switchTrackColor}
+              thumbColor={switchThumbColor}
+              {...({ activeThumbColor: switchThumbColor } as object)}
+            />
+          </View>
+          {timerLocked && currentAction !== null ? (
+            <Button
+              size="sm"
+              variant="tinted"
+              className="self-start"
+              label={focus.view.phase === 'break' ? '返回休息' : '返回当前专注'}
+              onPress={() => router.push(`/focus/${encodeURIComponent(currentAction.id)}?kind=${currentAction.kind}`)}
+            />
+          ) : null}
+          {timer.enabled && isDesktopFocusAvailable() ? (
+            <View className="ml-1 flex-row items-center gap-2 border-l-2 border-border pl-3 dark:border-border-dark">
+              <View className="min-w-0 flex-1 pr-2">
+                <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">专注岛</Text>
+                <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
+                  计时时在屏幕顶部显示悬浮窗，可展开暂停或结束专注。
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel="启用专注岛"
+                disabled={timer.saving}
+                value={timer.island}
+                onValueChange={(value) => void timer.setMode(value ? 'island' : 'timer')}
+                trackColor={switchTrackColor}
+                thumbColor={switchThumbColor}
+                {...({ activeThumbColor: switchThumbColor } as object)}
+              />
+            </View>
+          ) : null}
+          {timer.error ? (
+            <Text accessibilityRole="alert" className="font-sans text-xs text-danger dark:text-danger-dark">
+              专注设置未保存，已保留原来的设置，请重试。
+            </Text>
+          ) : null}
+        </View>
 
         {/* Issue #90: optional reference library. OFF hides the entry and
          *  the Clarify choice; it never deletes stored references. */}
@@ -958,26 +1018,28 @@ export default function SettingsScreen() {
         </View>
 
         {/* 2) 专注结束音效开关。 */}
-        <View className="flex-row items-center justify-between gap-2 border-t border-border/40 pt-3.5 dark:border-border-dark/40">
-          <View className="flex-1 min-w-0 pr-2">
-            <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
-              专注结束音效
-            </Text>
-            <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
-              专注计时结束时播放提示音。
-            </Text>
+        {timer.enabled ? (
+          <View className="flex-row items-center justify-between gap-2 border-t border-border/40 pt-3.5 dark:border-border-dark/40">
+            <View className="flex-1 min-w-0 pr-2">
+              <Text className="font-sans text-sm font-semibold text-ink dark:text-ink-dark">
+                专注结束音效
+              </Text>
+              <Text className="mt-0.5 font-sans text-xs leading-tight text-muted dark:text-muted-dark">
+                专注计时结束时播放提示音。
+              </Text>
+            </View>
+            <View className="shrink-0">
+              <Switch
+                accessibilityLabel="专注结束音效"
+                value={notificationSettings?.focusSoundEnabled ?? true}
+                onValueChange={(val) => void updateSettings({ focusSoundEnabled: val })}
+                trackColor={switchTrackColor}
+                thumbColor={switchThumbColor}
+                {...({ activeThumbColor: switchThumbColor } as object)}
+              />
+            </View>
           </View>
-          <View className="shrink-0">
-            <Switch
-              accessibilityLabel="专注结束音效"
-              value={notificationSettings?.focusSoundEnabled ?? true}
-              onValueChange={(val) => void updateSettings({ focusSoundEnabled: val })}
-              trackColor={switchTrackColor}
-              thumbColor={switchThumbColor}
-              {...({ activeThumbColor: switchThumbColor } as object)}
-            />
-          </View>
-        </View>
+        ) : null}
 
         {/* 3) 音色选择：点击即试听并保存。 */}
         <View className="gap-2 border-t border-border/40 pt-3.5 dark:border-border-dark/40">

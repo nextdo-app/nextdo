@@ -224,7 +224,7 @@ export type WizardAction =
       projectValue: Value;
       projectTitle: string;
     }
-  | { type: 'answer-q3'; twoMinutes: boolean }
+  | { type: 'answer-q3'; twoMinutes: boolean; recordOnly?: boolean }
   /** Only the "not completed on the spot" branch — Q3b-YES is an immediate
    *  submission (`buildDoNowSubmission`), it never parks in a form. */
   | { type: 'answer-q3b'; completedOnTheSpot: false }
@@ -467,6 +467,7 @@ export function clarifyReducer(state: WizardState, action: WizardAction): Wizard
     case 'q3':
       if (action.type === 'answer-q3') {
         const next = advanced(state, 'q3', action.twoMinutes ? '是，2 分钟内' : '否');
+        if (action.twoMinutes && action.recordOnly) return toForm(next, 'action', true, 2);
         return action.twoMinutes ? { ...next, step: 'q3b' } : { ...next, step: 'q4' };
       }
       return state;

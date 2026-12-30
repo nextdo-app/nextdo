@@ -113,7 +113,7 @@ it('keeps the in-app capsule state visible without opting into compact mode', ()
     />,
   );
   expect(view.getByText('专注进行中')).toBeTruthy();
-  expect(view.getByLabelText('展开专注岛').props['aria-describedby']).toBeUndefined();
+  expect(view.getByLabelText('展开计时器').props['aria-describedby']).toBeUndefined();
 });
 
 it('keeps the title and clock beside the notch gap on notched displays', () => {
@@ -145,7 +145,7 @@ it('marks the compact pill as paused without hiding the clock', () => {
       onToggle={() => undefined}
     />,
   );
-  expect(view.getByText('⏸')).toBeTruthy();
+  expect(view.getByTestId('focus-paused')).toBeTruthy();
   expect(view.getByText('25:00')).toBeTruthy();
   view.rerender(
     <FocusIsland
@@ -157,7 +157,7 @@ it('marks the compact pill as paused without hiding the clock', () => {
       onToggle={() => undefined}
     />,
   );
-  expect(view.queryByText('⏸')).toBeNull();
+  expect(view.queryByTestId('focus-paused')).toBeNull();
 });
 
 it('does not claim an unacknowledged pause or retry it after timeout', async () => {
@@ -216,4 +216,59 @@ it('ignores old revisions and snapshots from a retired main-window generation', 
   expect(mockSetScheme).toHaveBeenLastCalledWith('dark');
   view.unmount();
   expect(mockListeners.size).toBe(0);
+});
+
+it('ignores fly-by pointers, previews on dwell and keeps a clicked preview open', async () => {
+  const view = render(<FocusIslandClient />);
+  await waitFor(() => expect(mockListeners.size).toBe(2));
+  act(() => mockListeners.get('focus-island:snapshot')!(snapshot));
+  const panel = view.getByTestId('focus-island-panel');
+  const enter = () => fireEvent(panel, 'pointerEnter', { nativeEvent: { pointerType: 'mouse' } });
+  const leave = () => fireEvent(panel, 'pointerLeave');
+  const tick = (ms: number) =>
+    act(() => {
+      jest.advanceTimersByTime(ms);
+    });
+  enter();
+  tick(100);
+  leave();
+  tick(500);
+  expect(view.queryByText('暂停')).toBeNull();
+  enter();
+  tick(250);
+  expect(view.getByText('暂停')).toBeTruthy();
+  leave();
+  tick(400);
+  expect(view.queryByText('暂停')).toBeNull();
+  enter();
+  tick(250);
+  fireEvent.press(view.getByLabelText('固定专注岛'));
+  leave();
+  tick(500);
+  expect(view.getByText('暂停')).toBeTruthy();
+  fireEvent.press(view.getByLabelText('隐藏专注岛'));
+  expect(view.getByLabelText('展开专注岛')).toBeTruthy();
+  expect(mockInvoke).toHaveBeenCalledWith('focus_island_hide', undefined);
+  expect(commandCalls()).toHaveLength(0);
+});
+
+it('shows actual session length on completion and keeps pause glyphs off the rest clock', async () => {
+  const view = render(<FocusIslandClient />);
+  await waitFor(() => expect(mockListeners.size).toBe(2));
+  const receive = mockListeners.get('focus-island:snapshot')!;
+  const completed = {
+    ...snapshot,
+    revision: 2,
+    phase: 'completed',
+    endedAt: '2026-11-09T10:04:00.000Z',
+  };
+  act(() => receive(completed));
+  expect(view.getByText('04:00')).toBeTruthy();
+  fireEvent.press(view.getByLabelText('展开专注岛'));
+  expect(view.getByText('休息 5 分钟')).toBeTruthy();
+  act(() => receive({ ...completed, revision: 3, phase: 'break-complete' }));
+  expect(view.queryByTestId('focus-paused')).toBeNull();
+  expect(view.getByText('00:00')).toBeTruthy();
+  fireEvent.press(view.getByText('继续'));
+  expect(commandCalls()[0]?.[1]?.request).toMatchObject({ command: 'finish-break' });
 });

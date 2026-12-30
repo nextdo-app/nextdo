@@ -35,6 +35,7 @@
  * Presentational otherwise: no engine logic, no stored engine output
  * (component-guidelines).
  */
+import { useFocusPreferences } from '@/hooks/use-focus-preferences';
 import { useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type ReactNode } from 'react';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -919,6 +920,7 @@ function Choices({
 
 /** A question card: the prompt, its answers, and the back control. */
 function QuestionCard({ state, dispatch, onDoNow, disabled, canGoBack, onBack, projects, currentProjectId }: QuestionCardProps) {
+  const { enabled: focusEnabled } = useFocusPreferences();
   const back = canGoBack ? (
     <Button label="← 上一步" variant="ghost" onPress={onBack} disabled={disabled} />
   ) : null;
@@ -1016,7 +1018,7 @@ function QuestionCard({ state, dispatch, onDoNow, disabled, canGoBack, onBack, p
             step="q3"
             disabled={disabled}
             choices={[
-              { label: '是，2 分钟内', onPress: () => dispatch({ type: 'answer-q3', twoMinutes: true }) },
+              { label: '是，2 分钟内', onPress: () => dispatch({ type: 'answer-q3', twoMinutes: true, recordOnly: !focusEnabled }) },
               { label: '否', onPress: () => dispatch({ type: 'answer-q3', twoMinutes: false }) },
             ]}
           />
@@ -1026,7 +1028,7 @@ function QuestionCard({ state, dispatch, onDoNow, disabled, canGoBack, onBack, p
     case 'q3b':
       return (
         <View className="gap-4">
-          <Question title="现在就做掉吗？" sub="立即进入 2 分钟专注倒计时，做完直接记为完成。" />
+          <Question title="现在就做掉吗？" sub="立即开始 2 分钟倒计时，做完后再确认完成。" />
           <Choices
             step="q3b"
             disabled={disabled}

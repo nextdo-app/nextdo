@@ -15,6 +15,7 @@
  * via inline forms. Action rows carry the read-only context chips
  * (design §4.2 — the PRD acceptance "项目详情行内 chips").
  */
+import { useFocusPreferences } from '@/hooks/use-focus-preferences';
 import { useCallback, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -669,6 +670,7 @@ function ProjectHabitRow({
 }
 
 export default function ProjectDetailScreen() {
+  const { enabled: focusEnabled } = useFocusPreferences();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { isDark } = useAppTheme();
   const projectId = typeof id === 'string' ? id : null;
@@ -908,19 +910,21 @@ export default function ProjectDetailScreen() {
                           stranding 「删除」 alone under the others. */}
                       <View className="flex-row flex-wrap items-center gap-1.5 pt-0.5">
                         <View className="flex-row items-center gap-1.5">
-                          <Button
-                            label="专注"
-                            variant="tinted"
-                            size="sm"
-                            leading={
-                              <Ionicons
-                                name="play"
-                                size={12}
-                                color={isDark ? colors.accentDark : colors.accent}
-                              />
-                            }
-                            onPress={() => router.push(`/focus/${action.id}?kind=next`)}
-                          />
+                          {focusEnabled ? (
+                            <Button
+                              label="专注"
+                              variant="tinted"
+                              size="sm"
+                              leading={
+                                <Ionicons
+                                  name="play"
+                                  size={12}
+                                  color={isDark ? colors.accentDark : colors.accent}
+                                />
+                              }
+                              onPress={() => router.push(`/focus/${action.id}?kind=next`)}
+                            />
+                          ) : null}
                           <Button
                             label="完成"
                             variant="secondary"

@@ -453,8 +453,9 @@ describe('Now screen', () => {
     // The recommendation's subtitle + reasons render (Chinese labels).
     expect(screen.getByText('为什么是它？')).toBeTruthy();
     expect(screen.getByText(/截止时间快到了/)).toBeTruthy();
-    // The three main buttons.
-    expect(screen.getByText('开始')).toBeTruthy();
+    // No timer entry until the user opts in.
+    expect(screen.queryByText('开始')).toBeNull();
+    expect(screen.getByLabelText('查看行动：整理桌面')).toBeTruthy();
     expect(screen.getByText('换一个')).toBeTruthy();
     // The deadline chip appears once, on the hero only.
     expect(screen.getByText('今天截止')).toBeTruthy();
@@ -726,7 +727,7 @@ describe('Now screen', () => {
     expect(cancelSnooze).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
       actionKind: 'next', actionId: 'later', expectedUntil: snoozedUntil,
     }));
-    await waitFor(() => expect(screen.getByText('开始')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('换一个')).toBeTruthy());
     expect(screen.queryByText('稍后行动')).toBeNull();
   });
 
