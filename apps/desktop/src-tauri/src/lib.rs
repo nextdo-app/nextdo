@@ -25,6 +25,7 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use tauri_plugin_notification::NotificationExt;
 
+mod capture;
 mod focus_island;
 
 // macOS calendar channel (task 10-23). EventKit only exists on macOS; the
@@ -788,6 +789,7 @@ pub fn run() {
         // Stronghold builder, which runs in `setup` below).
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
+            capture::install(app.handle());
             // Initialize the Stronghold plugin with the Argon2 password-hash.
             // The salt lives in the app-local data dir so the derived key is
             // stable across launches; the JS side
@@ -961,6 +963,9 @@ pub fn run() {
                 return true;
             }
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+                capture::register_capture,
+                capture::restore_capture,
+                capture::acknowledge_capture,
                 save_owner_token,
                 load_owner_token,
                 stronghold_snapshot_path,
@@ -992,6 +997,9 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Nextdo desktop")
         .run(|app_handle, _event| {
+            if matches!(_event, tauri::RunEvent::ExitRequested { .. }) {
+                capture::release(app_handle);
+            }
             // Reopen main window when macOS Dock icon or app activator is clicked.
             // `RunEvent::Reopen` only exists on macOS, so the whole arm is cfg-gated —
             // otherwise Windows/Linux fail with E0599 (variant not found).

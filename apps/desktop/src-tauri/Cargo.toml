@@ -1,6 +1,6 @@
 [package]
 name = "nextdo-desktop"
-version = "0.1.13"
+version = "0.1.14"
 description = "Nextdo desktop shell (Tauri v2) — wraps the @nextdo/mobile web build"
 authors = ["Nextdo"]
 edition = "2021"
@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2.11.6", features = ["tray-icon", "macos-private-api"] }
 tauri-plugin-stronghold = "2.3.2"
+tauri-plugin-global-shortcut = "=2.3.1"
 # Local reminder delivery (task 09-30): the desktop webview calls
 # sendNotification / isPermissionGranted through this plugin. 2.4.0 is
 # the version pair for tauri 2.11 (2.5.0 would force a core 2.12 upgrade);

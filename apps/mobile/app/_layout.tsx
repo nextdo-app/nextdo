@@ -34,7 +34,8 @@
  */
 import '../global.css';
 
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { MainTools } from '@/components/main-tools';
 import { Stack } from 'expo-router';
 import { StatusBar, Text, View } from 'react-native';
 import { useAppTheme } from '@/lib/theme';
@@ -77,6 +78,7 @@ function toError(error: unknown): Error {
 /** PowerSyncContext.Provider wrapper — the ONLY `@powersync/react` usage
  *  outside the data hooks (database-guidelines boundary). */
 function PowerSyncProvider({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState<'loading' | 'ready' | 'failed'>('loading');
   const powersync = useMemo(
     () => createPowerSyncDatabase({ web: { workerPath: POWERSYNC_WEB_WORKER_PATH } }),
     [],
@@ -131,7 +133,9 @@ function PowerSyncProvider({ children }: { children: ReactNode }) {
     const start = async () => {
       try {
         await powersync.init();
+        if (!disposed) setReady('ready');
       } catch (error) {
+        if (!disposed) setReady('failed');
         logger.error('powersync init failed', toError(error));
         return;
       }
@@ -171,7 +175,7 @@ function PowerSyncProvider({ children }: { children: ReactNode }) {
     <PowerSyncContext.Provider value={powersync}>
       <SyncedSettings />
       <CalendarSync />
-      {children}
+      <MainTools ready={ready}>{children}</MainTools>
       {/* After the navigator so the issue #99 failure banner paints on top
           without relying on zIndex alone. */}
       <ReminderDelivery />

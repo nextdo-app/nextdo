@@ -32,6 +32,7 @@ export * from './upload-rejections';
 export { habitCycleDay, poolWatchQuery, queryEnginePool } from './queries/pool';
 export type { EnginePool } from './queries/pool';
 export { skipAction } from './queries/actions';
+export { searchLocal, searchDetail, type SearchResult } from './queries/global-search';
 export { listInboxItems } from './queries/inbox';
 export { listProjects, projectActionCoverage } from './queries/projects';
 export { listReviewRecords, STALL_DAYS, isStalled } from './queries/reviews';
