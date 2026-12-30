@@ -33,6 +33,12 @@ const mockDb = {
   addInboxItem: jest.fn(),
 };
 
+let mockFocusEnabled = true;
+jest.mock('@/hooks/use-focus-preferences', () => ({
+  ...jest.requireActual('@/hooks/use-focus-preferences'),
+  useFocusPreferences: () => ({ enabled: mockFocusEnabled, loaded: true, island: false }),
+}));
+
 jest.mock('@nextdo/db', () => {
   const powersync = {
     init: async () => undefined,
@@ -231,6 +237,17 @@ beforeEach(() => {
 });
 
 describe('Focus screen', () => {
+  it('blocks auto-start links when focus is off', async () => {
+    mockFocusEnabled = false;
+    try {
+      renderRouter('app', { initialUrl: '/focus/f-1?kind=next&preset=2&autoStart=1' });
+      await waitFor(() => expect(screen.getByText('番茄钟专注已关闭')).toBeTruthy());
+      expect(mockDb.startFocusSession).not.toHaveBeenCalled();
+    } finally {
+      mockFocusEnabled = true;
+    }
+  });
+
   it('blocks auto-start after a failed recovery and retries the existing session', async () => {
     seedActiveSession();
     mockDb.listFocusSessions.mockRejectedValueOnce(new Error('session read failed'));
@@ -289,13 +306,13 @@ describe('Focus screen', () => {
     seedActiveSession({ startedAt: minutesAgo(2) });
     renderRouter('app', { initialUrl: '/focus/f-1?kind=next' });
     await waitFor(() => expect(screen.getByText('暂停')).toBeTruthy());
-    fireEvent.press(screen.getByLabelText('收起专注岛'));
+    fireEvent.press(screen.getByLabelText('收起计时器'));
     expect(screen.queryByText('暂停')).toBeNull();
     act(() => {
       jest.advanceTimersByTime(30_000);
     });
     expect(screen.getByText('22:30')).toBeTruthy();
-    fireEvent.press(screen.getByLabelText('展开专注岛'));
+    fireEvent.press(screen.getByLabelText('展开计时器'));
     expect(screen.getByText('暂停')).toBeTruthy();
     expect(mockDb.startFocusSession).not.toHaveBeenCalled();
     expect(mockState.sessions).toHaveLength(1);
@@ -381,7 +398,7 @@ describe('Focus screen', () => {
     seedActiveSession({ startedAt: minutesAgo(26) });
     renderRouter('app', { initialUrl: '/focus/f-1?kind=next' });
     await waitFor(() => expect(screen.getByText('时间到')).toBeTruthy());
-    fireEvent.press(screen.getByLabelText('收起专注岛'));
+    fireEvent.press(screen.getByLabelText('收起计时器'));
     act(() => {
       router.push('/now');
       router.push('/focus/f-1?kind=next');

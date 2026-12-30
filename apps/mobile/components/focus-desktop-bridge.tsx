@@ -10,7 +10,13 @@ import {
   reportFocusDesktopError,
 } from '@/lib/focus-island-desktop';
 
-export function FocusDesktopBridge({ focus }: { focus: ReturnType<typeof useFocusRuntime> }) {
+export function FocusDesktopBridge({
+  focus,
+  enabled,
+}: {
+  enabled: boolean;
+  focus: ReturnType<typeof useFocusRuntime>;
+}) {
   const { isDark } = useAppTheme();
   const latest = useRef(focus);
   const snapshot = useRef<FocusIslandSnapshot | null>(null);
@@ -22,17 +28,17 @@ export function FocusDesktopBridge({ focus }: { focus: ReturnType<typeof useFocu
   }, [focus]);
 
   useEffect(() => {
-    if (!isDesktopFocusAvailable()) return;
+    if (!enabled || !isDesktopFocusAvailable()) return;
     snapshot.current = { ...focus.view, isDark, revision: ++revision.current };
     void invokeFocusDesktop('focus_island_publish', { snapshot: snapshot.current }).catch(
       (error: unknown) => {
         focus.reportError(reportFocusDesktopError(error));
       },
     );
-  }, [focus.view, focus.reportError, isDark]);
+  }, [enabled, focus.view, focus.reportError, isDark]);
 
   useEffect(() => {
-    if (!isDesktopFocusAvailable()) return;
+    if (!enabled || !isDesktopFocusAvailable()) return;
     let disposed = false;
     const cleanup: Array<() => void> = [];
     const subscribe = async (event: string, receive: (value: unknown) => void) => {
@@ -41,6 +47,7 @@ export function FocusDesktopBridge({ focus }: { focus: ReturnType<typeof useFocu
       else cleanup.push(stop);
     };
     const publish = () => {
+      if (disposed) return;
       if (snapshot.current !== null) {
         void invokeFocusDesktop('focus_island_publish', { snapshot: snapshot.current }).catch(
           (error: unknown) => {
@@ -101,12 +108,12 @@ export function FocusDesktopBridge({ focus }: { focus: ReturnType<typeof useFocu
       disposed = true;
       cleanup.forEach((stop) => stop());
     };
-  }, []);
+  }, [enabled]);
 
   const sessionId = focus.view.sessionId;
   const hasSession = focus.view.phase !== 'idle';
   useEffect(() => {
-    if (!isDesktopFocusAvailable()) return;
+    if (!enabled || !isDesktopFocusAvailable()) return;
     const command = hasSession ? 'focus_island_show' : 'focus_island_hide';
     void invokeFocusDesktop(command).catch((error: unknown) =>
       latest.current.reportError(reportFocusDesktopError(error)),
@@ -116,6 +123,17 @@ export function FocusDesktopBridge({ focus }: { focus: ReturnType<typeof useFocu
         latest.current.reportError('专注岛没有响应，请点击显示专注岛重试');
     }, 8000);
     return () => clearTimeout(timeout);
-  }, [sessionId, hasSession]);
+  }, [enabled, sessionId, hasSession]);
+
+  useEffect(() => {
+    if (!enabled || !isDesktopFocusAvailable()) return;
+    return () => {
+      ready.current = false;
+      snapshot.current = null;
+      void invokeFocusDesktop('focus_island_hide').catch((error: unknown) =>
+        latest.current.reportError(reportFocusDesktopError(error)),
+      );
+    };
+  }, [enabled]);
   return null;
 }

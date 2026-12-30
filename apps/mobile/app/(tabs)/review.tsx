@@ -4,6 +4,7 @@
  * append-only history (newest first — the tab's list query orders by
  * `at` ascending, so the trail is reversed client-side).
  */
+import { useFocusPreferences } from '@/hooks/use-focus-preferences';
 import { Button, EmptyState, Tag, colors } from '@nextdo/ui';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -76,6 +77,7 @@ function ReviewEntryCard({
 }
 
 export default function ReviewScreen() {
+  const { enabled: focusEnabled } = useFocusPreferences();
   const { data, error, loading, reload } = useReviewRecords();
   // Newest first — the watch query orders by `at` ascending.
   const records = data.slice().reverse();
@@ -107,13 +109,15 @@ export default function ReviewScreen() {
           onPress={() => router.push('/review/weekly')}
         />
         {/* Focus history & stats (issue #96). */}
-        <ReviewEntryCard
-          icon="bar-chart-outline"
-          title="专注历史"
-          hint="专注时长 · 每日/每周趋势 · 热力图"
-          accessibilityLabel="专注历史与统计"
-          onPress={() => router.push('/focus-history')}
-        />
+        {focusEnabled ? (
+          <ReviewEntryCard
+            icon="bar-chart-outline"
+            title="专注历史"
+            hint="专注时长 · 每日/每周趋势 · 热力图"
+            accessibilityLabel="专注历史与统计"
+            onPress={() => router.push('/focus-history')}
+          />
+        ) : null}
       </View>
 
       <View className="mt-8 flex-1">

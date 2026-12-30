@@ -1,3 +1,4 @@
+import { useFocusPreferences } from '@/hooks/use-focus-preferences';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Text, TextInput, View, Pressable, ScrollView } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -33,6 +34,23 @@ import {
 const STANDARD_PRESETS = [15, 25, 45, 60];
 
 export default function FocusScreen() {
+  const { enabled, loaded, island } = useFocusPreferences();
+  if (!loaded) return null;
+  if (!enabled) {
+    return (
+      <Shell>
+        <Card className="gap-4">
+          <Text className="text-base text-ink dark:text-ink-dark">番茄钟专注已关闭</Text>
+          <Text className="text-sm text-muted dark:text-muted-dark">需要计时时，可在「设置」的「通用」中开启。</Text>
+          <Button label="回到现在" onPress={() => router.replace('/(tabs)/now')} />
+        </Card>
+      </Shell>
+    );
+  }
+  return <Timer island={island} />;
+}
+
+function Timer({ island }: { island: boolean }) {
   const { id, kind, preset, autoStart } = useLocalSearchParams<{
     id: string;
     kind?: string;
@@ -156,7 +174,7 @@ export default function FocusScreen() {
             onPress={() => goBack('/(tabs)/now')}
           />
           <Text className="font-display text-lg font-bold tracking-tight text-ink dark:text-ink-dark">
-            专注岛
+            番茄钟专注
           </Text>
         </View>
       </View>
@@ -444,7 +462,7 @@ export default function FocusScreen() {
               )}
             </FocusIsland>
           )}
-          {isDesktopFocusAvailable() && view.phase !== 'idle' ? (
+          {island && isDesktopFocusAvailable() && view.phase !== 'idle' ? (
             <View className="flex-row justify-center gap-2">
               <Button
                 className="min-h-11"

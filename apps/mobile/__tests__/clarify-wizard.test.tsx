@@ -13,6 +13,12 @@
  * directly), and the context multi-select (chips → preview, reclarify
  * prefill).
  */
+let mockFocusEnabled = true;
+jest.mock('@/hooks/use-focus-preferences', () => ({
+  ...jest.requireActual('@/hooks/use-focus-preferences'),
+  useFocusPreferences: () => ({ enabled: mockFocusEnabled, loaded: true, island: false }),
+}));
+
 jest.mock('@nextdo/db', () => {
   return {
     applyClarify: jest.fn(),
@@ -445,6 +451,21 @@ describe('WizardBody — step walking (clarify)', () => {
       projectId: 'proj-1',
     });
     await waitFor(() => expect(screen.getByText('已整理为「项目行动（挂接已有项目）」')).toBeTruthy());
+  });
+
+  it('records short actions without prompting for a timer when disabled', () => {
+    mockFocusEnabled = false;
+    try {
+      renderGuidedWizard();
+      fireEvent.press(screen.getByText('可以，是行动'));
+      fireEvent.press(screen.getByText('不属于项目'));
+      fireEvent.press(screen.getByText('是，2 分钟内'));
+      expect(screen.queryByText('现在就做掉吗？')).toBeNull();
+      expect(screen.getByText('记成一个行动（约 2 分钟）')).toBeTruthy();
+      expect(mockedApplyClarify).not.toHaveBeenCalled();
+    } finally {
+      mockFocusEnabled = true;
+    }
   });
 
   it('the do-now path (q3 yes → q3b yes) creates an action and routes to 2-minute focus immediately', async () => {

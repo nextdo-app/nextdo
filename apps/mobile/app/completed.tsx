@@ -16,6 +16,7 @@
  * the entries the user taps most often. Their title/estimate/project come
  * from the parent Habit — the day row itself carries none.
  */
+import { useFocusPreferences } from '@/hooks/use-focus-preferences';
 import { useState } from 'react';
 import { FlatList, Text, TextInput, View } from 'react-native';
 import { Button, EmptyState, Tag } from '@nextdo/ui';
@@ -77,6 +78,7 @@ function CompletedRow({
 }
 
 export default function CompletedScreen() {
+  const { enabled: focusEnabled } = useFocusPreferences();
   const { data, error } = useCompletedActions();
   const { reopen, error: reopenError } = useReopenAction();
   const projectTitles = useProjectTitles();
@@ -106,7 +108,9 @@ export default function CompletedScreen() {
         </View>
 
         <Text className="mb-4 font-sans text-[13px] leading-5 text-muted dark:text-muted-dark">
-          一次专注结束只记录专注，不会替你判定行动完成。完成由你单独确认；点错了可以在这里恢复为未完成，专注记录会保留。
+          {focusEnabled
+            ? '结束专注后，仍需单独确认行动完成。恢复为未完成时，专注记录会保留。'
+            : '这里记录你已完成的行动。点错了可以恢复为未完成。'}
         </Text>
 
         {errorMessageText !== null ? (
@@ -140,7 +144,7 @@ export default function CompletedScreen() {
           <EmptyState
             className="flex-initial py-8"
             title="还没有已完成的行动"
-            hint="在「现在」页点完成，或专注结束后确认行动完成，就会出现在这里。"
+            hint="在「现在」页点完成，行动就会出现在这里。"
           />
         ) : rows.length === 0 ? (
           <EmptyState

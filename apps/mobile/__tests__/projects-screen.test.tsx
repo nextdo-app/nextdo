@@ -36,6 +36,12 @@ const dataRef: {
 const habitReads = { habits: 0, days: 0 };
 const actionReads = { count: 0 };
 
+const mockFocusEnabled = true;
+jest.mock('@/hooks/use-focus-preferences', () => ({
+  ...jest.requireActual('@/hooks/use-focus-preferences'),
+  useFocusPreferences: () => ({ enabled: mockFocusEnabled, loaded: true, island: false }),
+}));
+
 jest.mock('@nextdo/db', () => {
   const compilable = () => ({
     compile: () => ({ sql: 'SELECT 1', parameters: [] }),

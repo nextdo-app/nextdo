@@ -16,6 +16,7 @@
  * Presentational only: data arrives from `useNow` (+ habit-days hooks);
  * every mutation goes through a mutation hook.
  */
+import { useFocusPreferences } from '@/hooks/use-focus-preferences';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
@@ -483,6 +484,7 @@ const ActionRow = memo(function ActionRow({
   /** First row of the grouped list — draws no top divider. */
   isFirst: boolean;
 }) {
+  const { enabled: focusEnabled } = useFocusPreferences();
   const action = entry.action;
   const { isDark } = useAppTheme();
   const [showMenu, setShowMenu] = useState(false);
@@ -553,14 +555,15 @@ const ActionRow = memo(function ActionRow({
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`开始专注：${action.title}`}
-            accessibilityHint="点击进入专注模式"
+            accessibilityLabel={focusEnabled ? `开始专注：${action.title}` : `查看行动：${action.title}`}
+            accessibilityHint={focusEnabled ? '点击进入专注模式' : '点击打开行动菜单'}
             onPress={() => {
               if (swipe.revealed) {
                 swipe.close();
                 return;
               }
-              router.push(focusHref(action));
+              if (focusEnabled) router.push(focusHref(action));
+              else setShowMenu(true);
             }}
             className="min-w-0 flex-1 gap-1 active:opacity-75"
           >
@@ -930,6 +933,7 @@ function SecondaryEntries({ showReferenceLibrary }: { showReferenceLibrary: bool
 }
 
 export default function NowScreen() {
+  const { enabled: focusEnabled } = useFocusPreferences();
   const now = useAppClock();
   const { isDark } = useAppTheme();
   const { enabled: referenceLibraryEnabled } = useReferenceLibrarySettings();
@@ -1502,19 +1506,21 @@ export default function NowScreen() {
 
                     {/* Decision bar */}
                     <View className="flex-row flex-wrap items-center gap-2.5 border-t border-border/70 bg-subtle/70 px-5 py-3.5 dark:border-border-dark/70 dark:bg-subtle-dark/70 md:px-6">
-                      <Button
-                        size="lg"
-                        label="开始"
-                        className="w-full md:w-auto md:min-w-[160px]"
-                        leading={
-                          <Ionicons
-                            name="play"
-                            size={15}
-                            color={isDark ? colors.onAccentDark : colors.onAccent}
-                          />
-                        }
-                        onPress={() => router.push(focusHref(displayed.action))}
-                      />
+                      {focusEnabled ? (
+                        <Button
+                          size="lg"
+                          label="开始"
+                          className="w-full md:w-auto md:min-w-[160px]"
+                          leading={
+                            <Ionicons
+                              name="play"
+                              size={15}
+                              color={isDark ? colors.onAccentDark : colors.onAccent}
+                            />
+                          }
+                          onPress={() => router.push(focusHref(displayed.action))}
+                        />
+                      ) : null}
                       <View className="flex-1 flex-row gap-2.5 md:flex-none">
                         <Button
                           label="换一个"
