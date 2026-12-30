@@ -29,7 +29,8 @@ const row: Row = {
 };
 const input = () => screen.getByLabelText('搜索关键词');
 const capture = () => screen.getByPlaceholderText(/记下任何事/);
-const noCapture = () => expect(screen.queryByPlaceholderText(/记下任何事/)).toBeNull();
+// Avoid formatting the entire React fiber on each waitFor poll before save resolves.
+const noCapture = () => expect(screen.queryByPlaceholderText(/记下任何事/) === null).toBe(true);
 const tap = (text: string) => fireEvent.press(screen.getByText(text));
 const enter = (extra = {}) =>
   fireEvent(capture(), 'keyPress', { nativeEvent: { key: 'Enter', ...extra } });
